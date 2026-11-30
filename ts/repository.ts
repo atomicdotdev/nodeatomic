@@ -12,6 +12,8 @@ export type DispatchTurnEventOptions = Omit<Contract.DispatchTurnEventRequest.$P
   'repository' | 'event' | 'agentId'> & { agentId: string };
 export type TurnEventBody = Contract.TurnEventBody.$Properties;
 export type DispatchTurnEventResponse = Contract.DispatchTurnEventResponse;
+export type GenerateReviewOptions = Omit<Contract.GenerateReviewRequest.$Properties, 'repository'>;
+export type GenerateReviewResponse = Contract.GenerateReviewResponse;
 export type LogOptions = Omit<Contract.LogRequest.$Properties, 'repository'>;
 export type ChangeOptions = Omit<Contract.GetChangeRequest.$Properties, 'repository' | 'ref'>;
 export type ChangeMetadata = Contract.ChangeMetadata;
@@ -139,6 +141,26 @@ export class AtomicRepository {
   async status(options: StatusOptions = {}): Promise<Contract.StatusResponse> {
     return proto.StatusResponse.decode(await call('/atomic.RepositoryQueryService/Status',
       proto.StatusRequest.encode({ repository: this.reference, options }).finish()));
+  }
+
+  /** Generate a recorded-source review without signing, publishing or mutating.
+   * Session context is explicit; JSON documents and the versioned report stay bytes.
+   * Native code owns selector semantics, JSON validation and source verification.
+   */
+  async generateReview(options: GenerateReviewOptions = {}): Promise<GenerateReviewResponse> {
+    if (!options || typeof options !== 'object' || Array.isArray(options)) {
+      throw new TypeError('generateReview requires an options object');
+    }
+    for (const field of ['findings', 'riskProfile'] as const) {
+      if (options[field] != null && !(options[field] instanceof Uint8Array)) {
+        throw new TypeError(`${field} must be UTF-8 JSON bytes (Uint8Array)`);
+      }
+    }
+    const request = { ...options, repository: this.reference };
+    const error = proto.GenerateReviewRequest.verify(request);
+    if (error) throw new TypeError(`invalid review request: ${error}`);
+    return proto.GenerateReviewResponse.decode(await call('/atomic.ReviewService/GenerateReview',
+      proto.GenerateReviewRequest.encode(request).finish()));
   }
 
   /** Paged change history; use the returned nextCursor for subsequent pages. */

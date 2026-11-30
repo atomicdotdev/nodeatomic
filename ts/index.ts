@@ -10,6 +10,7 @@ export type {
   GetVaultOptions, ListVaultOptions, VaultContextOptions, VerificationOptions,
   AddOptions, RecordOptions, LogOptions, ChangeOptions, ChangeReference, StatusOptions,
   DispatchTurnEventOptions, TurnEventBody, DispatchTurnEventResponse,
+  GenerateReviewOptions, GenerateReviewResponse,
   ListViewsOptions, CreateViewOptions, SwitchViewOptions, DeleteViewOptions,
   PushOptions, PullOptions, AddRemoteOptions, InsertViewOptions,
   PushResponse, PullResponse, InsertViewResponse,

@@ -31,6 +31,7 @@ for (const name of [
   'ResolveRepositoryRequest', 'ResolveRepositoryResponse', 'StatusRequest', 'StatusResponse',
   'AddFilesRequest', 'AddFilesResponse', 'RecordRequest', 'RecordResponse',
   'DispatchTurnEventRequest', 'DispatchTurnEventResponse',
+  'GenerateReviewRequest', 'GenerateReviewResponse',
   'LogRequest', 'LogResponse', 'GetChangeRequest', 'GetChangeResponse',
   'PreviewRestoreRequest', 'PreviewMutationResponse',
   'ListViewsRequest', 'ListViewsResponse', 'CreateViewRequest', 'CreateViewResponse',
@@ -51,7 +52,7 @@ for (const name of [
   try {
     type = root.lookupType(`atomic.${name}`);
   } catch {
-    throw new Error(`Installed libatomic addon is missing atomic.${name}; install a producer build with basic LocalService dispatch support`);
+    throw new Error(`Installed libatomic addon is missing atomic.${name}; install a Node-enabled producer build with LocalService dispatch support including ReviewService/GenerateReview`);
   }
   visit(type);
 }

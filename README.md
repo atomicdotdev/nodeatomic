@@ -47,7 +47,7 @@ uses this order:
 For example:
 
 ```sh
-ATOMIC_RUNTIME_DIR=/absolute/path/to/atomic/v0.22.0 node my-app.mjs
+ATOMIC_RUNTIME_DIR=/absolute/path/to/matching-atomic-release node my-app.mjs
 ```
 
 Discovery reads files only: it never executes the CLI, invokes Cargo, downloads
@@ -72,9 +72,12 @@ run on the first Atomic operation. Discovery failures are not cached.
 
 ### Validation and compatibility
 
-This consumer is generated from the published **Atomic v0.22.0** native runtime
-(producer revision `61d8040ed25508ca00b778ae01d7c32499f1cab3`). Use the complete
-matching release, not an arbitrary development build or a CLI-only installation.
+This consumer now requires the **ReviewService/GenerateReview** contract. It was
+regenerated with a Node-enabled local **Atomic v0.22.1** producer checkout at
+revision `e55b6c0f0ff7e9eb2feb9911210a59e2c1452882`. The previously used published
+v0.22.0 runtime is not a matching contract for this build. Supply an explicitly
+built producer artifact or a complete release with the exact same descriptor;
+a version label alone or a CLI-only installation is not sufficient.
 
 Before loading a distributed runtime, nodeatomic checks its manifest schema,
 release identity fields, OS/CPU/target, Node-API requirement, library filename,
@@ -108,18 +111,19 @@ installations are not sufficient.
 checkout, or builds native code.** Its inputs are a compiled addon and its own
 JavaScript dependencies. The projects need not be siblings.
 
-To regenerate against the released contract, extract the complete
-[Atomic v0.22.0 archive](https://github.com/atomicdotdev/atomic/releases/tag/v0.22.0)
-for the build host, verify its published checksum, then run:
+To regenerate against a matching released contract, extract its complete archive
+for the build host, verify its published checksum, then run (the release must
+include ReviewService/GenerateReview):
 
 ```sh
 npm ci
-ATOMIC_RUNTIME_DIR=/absolute/path/to/atomic/v0.22.0 npm run build
-ATOMIC_RUNTIME_DIR=/absolute/path/to/atomic/v0.22.0 \
-  ATOMIC_BIN=/absolute/path/to/atomic/v0.22.0/atomic npm test
+ATOMIC_RUNTIME_DIR=/absolute/path/to/matching-atomic-release npm run build
+ATOMIC_RUNTIME_DIR=/absolute/path/to/matching-atomic-release \
+  ATOMIC_BIN=/absolute/path/to/matching-atomic-release/atomic npm test
 ```
 
-The generator reads the installed library's embedded descriptor and regenerates
+For the current local development contract, use the separate producer build
+below. The generator reads the supplied library's embedded descriptor and regenerates
 both codecs/types and the compatibility fingerprint. Never update the fingerprint
 alone to bypass a contract mismatch.
 
@@ -152,7 +156,7 @@ descriptor fingerprint, then compiles TypeScript. The build-only helper can use
 runtime/CLI override is configured. Public runtime calls do not use this fallback.
 Set `ATOMIC_RUNTIME_DIR` or `LIBATOMIC_ADDON` during build to select a specific
 producer explicitly. The addon must include the basic
-mutation/query/view protobuf contract and the corresponding LocalService dispatch;
+mutation/query/view protobuf contract, **ReviewService/GenerateReview**, and the corresponding LocalService dispatch;
 an older addon cannot serve these methods. A missing addon fails with installation
 instructions rather than attempting a source build. An incompatible addon fails
 while loading. `LIBATOMIC_ADDON` now selects an explicit artifact for runtime and
@@ -347,6 +351,69 @@ responses follow the generated protobuf contract: hashes are bytes, counters
 may be `Long` values, and missing optional fields may be null. No command
 spawns the CLI or connects to a daemon.
 
+### Recorded-source review generation (read-only)
+
+```ts
+import { openRepository, type GenerateReviewOptions, type GenerateReviewResponse } from 'nodeatomic';
+
+const repo = await openRepository('/absolute/path/to/repository');
+const options: GenerateReviewOptions = { fromView: 'candidate', toView: 'dev' };
+const response: GenerateReviewResponse = await repo.generateReview(options);
+if (!response.report || response.report.schema !== 'atomic.review.report.v1') {
+  throw new Error('Missing or unsupported review report');
+}
+// Parsing is optional and caller-owned; keep the original envelope for transport.
+const report = JSON.parse(Buffer.from(response.report.payload!).toString('utf8'));
+console.log(report.selection);
+```
+
+`repo.generateReview(options = {})` calls `/atomic.ReviewService/GenerateReview`
+through the in-process native boundary. `GenerateReviewOptions` is generated
+request properties without `repository`; even untyped callers cannot redirect
+the repository instance through options. No subprocess, daemon or network fallback
+is used. This requires a separately built Node-enabled producer with the new
+review service; the retired `/atomic.TriageService/GenerateTriageReview` is not used.
+
+Canonical selectors are **mutually exclusive**: `turn` (`SESSION:TURN`), `intent`
+(canonical UID/human reference), `change` (full Base32 hash or unambiguous prefix),
+`view` (recorded snapshot), or the required `fromView`/`toView` pair (source to
+destination/base). Native code validates selection semantics, including which
+options can be combined. `sessionId` is explicit invocation context, never inferred
+from `ATOMIC_SESSION_ID`, cwd, or a latest-active-session lookup. With omitted
+selectors, the native resolver owns default selection using the supplied context
+or its recorded-work defaults. Unknown explicit sessions fail rather than silently
+selecting different work.
+
+Optional `findings` (at most **1 MiB**) and `riskProfile` (at most **64 KiB**) are
+caller-owned UTF-8 JSON **bytes**, supplied as `Uint8Array` or Buffer—not filenames,
+JSON strings or JS objects. The wrapper preserves them exactly, including whitespace
+and **missing versus present zero-length** bytes. It does not read files, parse or
+normalize these documents, or replace an empty document with absence. Native code
+owns JSON/schema/size validation and returns errors for invalid documents. Malformed
+JS property types reject with `TypeError`; native failures propagate unchanged.
+
+The generated `GenerateReviewResponse` contains an optional `report: VersionedBytes`
+with `schema` and `payload`. The wrapper returns the decoded native response, not
+a handwritten or reserialized report AST. Payload bytes retain all native fields,
+including selection, graph/analysis, source identities, view state and membership
+pins, conformance `current_sources`, and scope inventory hashes. Consumers must
+preserve these verification pins and the schema when transporting a report, reject
+unsupported schemas before interpreting it, and revalidate freshness at export/use;
+generation is **not signing, independent approval, or proof of signer trust**.
+
+Reviews inspect recorded changes/view content, not unsaved or dirty working-copy
+bytes. Generation does not record work, switch views, create sessions, publish or
+approve anything. Native integration tests compare database bytes before and after
+generation and check that dirty source remains untouched. Existing native repository
+open/recovery rules still apply; this is not a repair API.
+
+**Current producer limitation:** the local v0.22.1 artifact used for review
+validation supports GenerateReview but rejects the existing
+`/atomic.ProvenanceService/DispatchTurnEvent` local method as unsupported. The two
+native lifecycle tests therefore fail against this artifact; the review unit,
+type and native integration tests pass. Restoring producer lifecycle dispatch is
+separate work, not a client fallback or a reason to bypass descriptor checks.
+
 ### Turn lifecycle and provenance
 
 ```ts
@@ -434,7 +501,7 @@ console.log(response.view);
 ```
 
 The local dispatcher supports **ResolveRepository, Status, AddFiles, Record, Log,
-GetChange, DispatchTurnEvent, ListViews, CreateView, SwitchView, DeleteView, GetVaultEntry,
+GetChange, GenerateReview, DispatchTurnEvent, ListViews, CreateView, SwitchView, DeleteView, GetVaultEntry,
 ListVaultEntries, GetVaultContext, and VerifyAttestation**. Vault mutations,
 attestation creation, and other methods fail explicitly. Message codecs and TypeScript declarations are
 generated from the descriptor embedded in the actual loaded libatomic addon.
