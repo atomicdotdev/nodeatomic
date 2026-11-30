@@ -30,6 +30,7 @@ function visit(type) {
 for (const name of [
   'ResolveRepositoryRequest', 'ResolveRepositoryResponse', 'StatusRequest', 'StatusResponse',
   'AddFilesRequest', 'AddFilesResponse', 'RecordRequest', 'RecordResponse',
+  'DispatchTurnEventRequest', 'DispatchTurnEventResponse',
   'LogRequest', 'LogResponse', 'GetChangeRequest', 'GetChangeResponse',
   'PreviewRestoreRequest', 'PreviewMutationResponse',
   'ListViewsRequest', 'ListViewsResponse', 'CreateViewRequest', 'CreateViewResponse',

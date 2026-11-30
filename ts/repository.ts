@@ -8,6 +8,10 @@ export type VaultContextOptions = Omit<Contract.GetVaultContextRequest.$Properti
 export type VerificationOptions = Pick<Contract.VerifyAttestationRequest.$Properties, 'identityName' | 'publicKey' | 'view'>;
 export type AddOptions = Omit<Contract.AddFilesRequest.$Properties, 'repository' | 'paths'>;
 export type RecordOptions = Omit<Contract.RecordRequest.$Properties, 'repository' | 'message'>;
+export type DispatchTurnEventOptions = Omit<Contract.DispatchTurnEventRequest.$Properties,
+  'repository' | 'event' | 'agentId'> & { agentId: string };
+export type TurnEventBody = Contract.TurnEventBody.$Properties;
+export type DispatchTurnEventResponse = Contract.DispatchTurnEventResponse;
 export type LogOptions = Omit<Contract.LogRequest.$Properties, 'repository'>;
 export type ChangeOptions = Omit<Contract.GetChangeRequest.$Properties, 'repository' | 'ref'>;
 export type ChangeMetadata = Contract.ChangeMetadata;
@@ -47,6 +51,45 @@ function requireName(name: string): void {
   if (typeof name !== 'string' || !name.trim()) throw new TypeError('a non-empty view name is required');
 }
 
+function requireSessionId(id: unknown): void {
+  if (typeof id !== 'string' || !id.trim() || id.includes('..') || /[/\\\0]/.test(id) ||
+    Buffer.byteLength(id, 'utf8') > 255) {
+    throw new TypeError('a non-empty session id without path traversal (at most 255 UTF-8 bytes) is required');
+  }
+}
+
+const turnEventTypes = new Set(['session_start', 'session_end', 'turn_start', 'turn_end', 'pre_tool_use', 'post_tool_use']);
+
+/** Pure, synchronous event-body preflight; throws TypeError without mutating
+ * the event or loading native code. Not authorization or a reservation.
+ */
+export function validateTurnEvent(event: Contract.TurnEventBody.$Properties): void {
+  if (!event || typeof event !== 'object' || Array.isArray(event)) throw new TypeError('a typed turn event is required');
+  requireSessionId(event.sessionId);
+  if (event.parentSessionId != null) requireSessionId(event.parentSessionId);
+  if (typeof event.eventType !== 'string' || !turnEventTypes.has(event.eventType)) {
+    throw new TypeError('eventType must be session_start, session_end, turn_start, turn_end, pre_tool_use, or post_tool_use');
+  }
+  const error = proto.TurnEventBody.verify(event);
+  if (error) throw new TypeError(`invalid turn event: ${error}`);
+  const timestamp = event.timestamp;
+  const seconds = Number(timestamp?.seconds ?? 0);
+  const nanos = timestamp?.nanos ?? 0;
+  if (!timestamp || typeof timestamp !== 'object' || Array.isArray(timestamp) || timestamp instanceof Date ||
+    !Number.isSafeInteger(seconds) || seconds < -62135596800 || seconds > 253402300799 ||
+    !Number.isInteger(nanos) || nanos < 0 || nanos >= 1_000_000_000) {
+    throw new TypeError('timestamp must be a protobuf Timestamp with valid seconds and nanos');
+  }
+  if (event.rawJson != null) {
+    if (!(event.rawJson instanceof Uint8Array)) throw new TypeError('rawJson must be UTF-8 JSON bytes (Uint8Array)');
+    try {
+      JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(event.rawJson));
+    } catch {
+      throw new TypeError('rawJson must contain valid UTF-8 JSON');
+    }
+  }
+}
+
 /** A routing reference, not an open database. No close() is required.
  * Vault reads are currently repository-wide; explicit view selection fails
  * closed until the backend implements view-scoped vault revisions.
@@ -71,6 +114,25 @@ export class AtomicRepository {
     if (typeof message !== 'string' || !message.trim()) throw new TypeError('record requires a non-empty message');
     return proto.RecordResponse.decode(await call('/atomic.RepositoryMutationService/Record',
       proto.RecordRequest.encode({ ...options, message, repository: this.reference }).finish()));
+  }
+
+  /** Dispatch a typed lifecycle event through Atomic's in-process orchestrator.
+   * Identity selection belongs to the caller; native warnings/errors are preserved.
+   */
+  async dispatchTurnEvent(
+    event: Contract.TurnEventBody.$Properties,
+    options: DispatchTurnEventOptions,
+  ): Promise<Contract.DispatchTurnEventResponse> {
+    if (!options || typeof options !== 'object' || Array.isArray(options) ||
+      typeof options.agentId !== 'string' || !options.agentId.trim()) {
+      throw new TypeError('dispatchTurnEvent requires a non-empty agentId');
+    }
+    validateTurnEvent(event);
+    const request = { ...options, event, repository: this.reference };
+    const error = proto.DispatchTurnEventRequest.verify(request);
+    if (error) throw new TypeError(`invalid turn dispatch request: ${error}`);
+    return proto.DispatchTurnEventResponse.decode(await call('/atomic.ProvenanceService/DispatchTurnEvent',
+      proto.DispatchTurnEventRequest.encode(request).finish()));
   }
 
   /** Working-copy status through the in-process query handler. */

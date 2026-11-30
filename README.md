@@ -347,6 +347,76 @@ responses follow the generated protobuf contract: hashes are bytes, counters
 may be `Long` values, and missing optional fields may be null. No command
 spawns the CLI or connects to a daemon.
 
+### Turn lifecycle and provenance
+
+```ts
+import { openRepository, type DispatchTurnEventOptions, type TurnEventBody } from 'nodeatomic';
+
+const repo = await openRepository('/absolute/path/to/repository');
+const options: DispatchTurnEventOptions = {
+  agentId: 'opencode', // required registered agent key; never inferred
+  agentDisplayName: 'OpenCode',
+  // agentIdentity: callerResolvedIdentity,
+};
+const event = (eventType: string): TurnEventBody => ({
+  sessionId: 'editor-session-123', eventType,
+  timestamp: { seconds: Math.floor(Date.now() / 1000), nanos: 0 },
+});
+await repo.dispatchTurnEvent(event('session_start'), options);
+await repo.dispatchTurnEvent({ ...event('turn_start'), prompt: 'Implement feature' }, options);
+// Send pre_tool_use/post_tool_use around tools, preserving toolName/toolUseId.
+// Make working-copy edits before turn_end; Atomic orchestrates recording.
+const result = await repo.dispatchTurnEvent(event('turn_end'), options);
+console.log(result.recorded, result.changeHash, result.view, result.files, result.warnings);
+await repo.dispatchTurnEvent(event('session_end'), options);
+```
+
+`dispatchTurnEvent(event, options)` returns the generated `DispatchTurnEventResponse`.
+`DispatchTurnEventOptions` includes every canonical request field except `repository`
+and `event`, with **required `agentId: string`** and optional `agentDisplayName`,
+`agentIdentity`, and `meta`. Identity selection is the caller's responsibility;
+the wrapper does not load identities or invent an agent. Every call uses the
+repository's explicit resolved reference, not process cwd.
+
+Events use generated `TurnEventBody` properties: required non-empty `sessionId`,
+one of `session_start`, `turn_start`, `pre_tool_use`, `post_tool_use`, `turn_end`,
+`session_end`, and a required protobuf `timestamp` (seconds/nanos, not a Date).
+Session IDs (including optional `parentSessionId`) must be path-safe and at most
+255 UTF-8 bytes. Optional `rawJson` is **UTF-8 JSON bytes** (`Uint8Array` or Buffer),
+not a JS object or JSON string. For example, use
+`Buffer.from(JSON.stringify({ tool_input: { file_path: '/work/project/src/main.ts' } }))`.
+Malformed inputs reject with `TypeError` before loading native code. Generated
+timestamp seconds may be numbers or Long values; protobuf range/nanosecond limits
+are enforced without substituting the current time.
+
+This calls `/atomic.ProvenanceService/DispatchTurnEvent` in-process through the
+existing protobuf boundary. It requires a Node-enabled producer with LocalService
+dispatch support; an old runtime fails explicitly, with no CLI or RPC fallback.
+Native errors, warnings, optional hashes/views and recording outcomes are returned
+unchanged. A successful event does not necessarily record a change; always check
+`recorded` and surface `warnings`. Session start can switch to an agent view;
+session end keeps that view selected for review rather than restoring the parent.
+Do not combine this lifecycle with a second independent hook recorder.
+
+Receivers can validate an event **before durable acceptance** using the same
+event-body checks that `dispatchTurnEvent` uses:
+
+```ts
+import { validateTurnEvent, type TurnEventBody } from 'nodeatomic';
+
+function preflight(event: TurnEventBody): void {
+  validateTurnEvent(event); // synchronous; throws TypeError for invalid input
+  // Only after validation should the receiver durably accept this event.
+}
+```
+
+`validateTurnEvent(event: TurnEventBody): void` is a pure, non-mutating preflight:
+it does not load the native runtime, make an RPC/call, or access a repository.
+It validates only the event body, **not authorization, agent registration,
+request options, repository state, or a reservation**. Dispatch still validates
+and executes through the native handler; successful preflight does not guarantee
+successful dispatch or reserve a future lifecycle transition.
+
 ### Use the canonical messages directly
 
 ```ts
@@ -364,7 +434,7 @@ console.log(response.view);
 ```
 
 The local dispatcher supports **ResolveRepository, Status, AddFiles, Record, Log,
-GetChange, ListViews, CreateView, SwitchView, DeleteView, GetVaultEntry,
+GetChange, DispatchTurnEvent, ListViews, CreateView, SwitchView, DeleteView, GetVaultEntry,
 ListVaultEntries, GetVaultContext, and VerifyAttestation**. Vault mutations,
 attestation creation, and other methods fail explicitly. Message codecs and TypeScript declarations are
 generated from the descriptor embedded in the actual loaded libatomic addon.
