@@ -13,7 +13,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "docs/runtime-rollout.md"
   ],
   "engines": {
     "node": ">=18"

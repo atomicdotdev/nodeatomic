@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadAddon } from './addon.mjs';
+import { visitReviewService } from './review-contract.mjs';
 
 const require = createRequire(import.meta.url);
 const protobuf = require('protobufjs');
@@ -31,7 +32,6 @@ for (const name of [
   'ResolveRepositoryRequest', 'ResolveRepositoryResponse', 'StatusRequest', 'StatusResponse',
   'AddFilesRequest', 'AddFilesResponse', 'RecordRequest', 'RecordResponse',
   'DispatchTurnEventRequest', 'DispatchTurnEventResponse',
-  'GenerateReviewRequest', 'GenerateReviewResponse',
   'LogRequest', 'LogResponse', 'GetChangeRequest', 'GetChangeResponse',
   'PreviewRestoreRequest', 'PreviewMutationResponse',
   'ListViewsRequest', 'ListViewsResponse', 'CreateViewRequest', 'CreateViewResponse',
@@ -52,10 +52,14 @@ for (const name of [
   try {
     type = root.lookupType(`atomic.${name}`);
   } catch {
-    throw new Error(`Installed libatomic addon is missing atomic.${name}; install a Node-enabled producer build with LocalService dispatch support including ReviewService/GenerateReview`);
+    throw new Error(`Installed libatomic addon is missing atomic.${name}; supply a matching Node-enabled producer with LocalService dispatch and the complete ReviewService`);
   }
   visit(type);
 }
+// Review is one canonical service surface, not a manually duplicated list of
+// request/response message names. Require the operations our wrappers support,
+// then import the service's complete transitive message/enum closure.
+visitReviewService(root, visit);
 const contract = { nested: {} };
 for (const type of needed) {
   let namespace = contract;
