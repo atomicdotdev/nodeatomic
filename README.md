@@ -72,27 +72,41 @@ run on the first Atomic operation. Discovery failures are not cached.
 
 ### Validation and compatibility
 
-This consumer requires the **complete ReviewService** contract: generation,
-rendering, source preparation, pinned open/get, approval, inspection and legacy
-cleanup. It was regenerated and tested against the explicitly built Node-enabled
-local **Atomic v0.22.1** development artifact exposing that surface. Earlier
-generation-only v0.22.1 builds and the previously used published v0.22.0 runtime
-are not matching contracts. Supply a producer artifact or complete release with
-the exact generated descriptor; a version label alone or a CLI-only installation
-is not sufficient. Updating these bindings does not replace an installed runtime.
+The SCM baseline is **Atomic 0.22.0**. Reviews have an upcoming public minimum
+of **Atomic 0.23.0**, and require the complete compatible eight-method native
+ReviewService: generation, rendering, source preparation, pinned open/get,
+approval, inspection and legacy cleanup. A development **0.22.1** artifact can
+provide that capability, but a version label alone never authorizes a method.
+Missing, partial, streaming or incompatible review contracts fail locally with
+`ATOMIC_FEATURE_UNSUPPORTED` (`feature: 'reviews'`, `minimumVersion: '0.23.0'`,
+and `installedVersion` when known), without disabling compatible SCM operations.
+`AtomicRepository.requireReviewSupport()` checks this capability without dispatch.
 
 Before loading a distributed runtime, nodeatomic checks its manifest schema,
-release identity fields, OS/CPU/target, Node-API requirement, library filename,
-binary SHA-256, and descriptor fingerprint. It loads the platform suffix directly
-with `process.dlopen` and verifies `call()` / `descriptor()` exports and the actual
-descriptor checksum. The full descriptor **must exactly match** the descriptor
-used to generate this nodeatomic build. Even an additive schema change currently
-requires regenerating/updating the consumer; OS/CPU matching alone is not enough.
-The JSON metadata and checksums are not signatures or independent signer trust.
+release identity fields, OS/CPU/target, Node-API requirement, library filename and
+binary SHA-256. It loads the platform suffix directly with `process.dlopen`,
+checks `call()` / `descriptor()` exports and verifies the actual full descriptor
+checksum against the **selected runtime's manifest**. These integrity checks
+remain mandatory; checksums are not signatures or independent signer trust.
+
+Consumer compatibility is checked per unary method against generated canonical
+fingerprints of its request/response dependency closure, including oneofs, maps,
+enums, defaults and raw custom options plus their declaration contracts. Unrelated
+RPC additions or changes do not invalidate unchanged SCM calls. Unknown,
+streaming and incompatible methods are rejected before native dispatch. The
+low-level loader still offers `expectedDescriptorSha256` for explicit exact-
+descriptor opt-in; normal calls do not require whole-consumer fingerprint equality.
+
+One audited alternate supports published 0.22.0 `InsertChanges`: only missing
+optional response fields 13 (`review_decision`) and 14 (`review_approval`) are
+allowed. Requests, fences, retained fields and options must remain identical.
+Code generation projects the current method and compares it to the committed
+baseline fingerprint; this is not a general allowance for optional omissions.
 
 Explicit development artifacts may lack a manifest, but still must load on this
-host, expose the Node API, and match the generated descriptor at runtime. If an
-adjacent manifest exists, the override cannot bypass its checks.
+host, expose the Node API and satisfy the method compatibility checks. An adjacent
+manifest cannot be bypassed by an override. No CLI fallback, automatic install,
+automatic retry or semver-only compatibility decision is used.
 
 Importing nodeatomic or using its protobuf codecs does not load native code. The
 first Atomic operation loads and validates the library; successful loads are
@@ -113,21 +127,22 @@ installations are not sufficient.
 checkout, or builds native code.** Its inputs are a compiled addon and its own
 JavaScript dependencies. The projects need not be siblings.
 
-To regenerate against a matching released contract, extract its complete archive
-for the build host, verify its published checksum, then run (the release must
-include the complete ReviewService):
+To regenerate, supply one current producer artifact exposing the complete
+ReviewService. Extract its complete archive for the build host and verify its
+published checksum, or supply an explicitly built development artifact:
 
 ```sh
 npm ci
-ATOMIC_RUNTIME_DIR=/absolute/path/to/matching-atomic-release npm run build
-ATOMIC_RUNTIME_DIR=/absolute/path/to/matching-atomic-release \
-  ATOMIC_BIN=/absolute/path/to/matching-atomic-release/atomic npm test
+ATOMIC_RUNTIME_DIR=/absolute/path/to/current-atomic-runtime npm run build
+ATOMIC_RUNTIME_DIR=/absolute/path/to/current-atomic-runtime \
+  ATOMIC_BIN=/absolute/path/to/current-atomic-runtime/atomic npm test
 ```
 
-For the current local development contract, use the separate producer build
-below. The generator reads the supplied library's embedded descriptor and regenerates
-both codecs/types and the compatibility fingerprint. Never update the fingerprint
-alone to bypass a contract mismatch.
+Every normal build needs only that selected current producer, not a second
+baseline native installation. The independently audited 0.22.0 reference is
+committed as hashes. The generator reads the selected library's embedded
+descriptor and regenerates codecs/types, per-method contracts and the guarded
+insertion alternate together. Never change a hash alone to bypass a mismatch.
 
 Review message generation validates all eight supported ReviewService methods,
 then imports their complete message/enum dependency closure from that descriptor.
@@ -156,8 +171,10 @@ and be built with libatomic's `node` feature. On macOS it can be the unrenamed
 `liblibatomic.dylib`; on Linux `liblibatomic.so`; on Windows `libatomic.dll`.
 Changing its extension to `.node` doesn't change the binary's contents.
 
-`npm run build` uses the shared loader, generates protobuf codecs/types and a full
-descriptor fingerprint, then compiles TypeScript. The build-only helper can use
+`npm run build` uses the shared loader, generates protobuf codecs/types, full
+descriptor provenance and per-method compatibility contracts, then compiles
+TypeScript. Source matcher tests import `ts/runtime/*.mjs` directly and require
+neither generated artifacts nor native code generation. The build-only helper can use
 `native/libatomic.node` if it was explicitly copied by `install:addon` and no
 runtime/CLI override is configured. Public runtime calls do not use this fallback.
 Set `ATOMIC_RUNTIME_DIR` or `LIBATOMIC_ADDON` during build to select a specific
@@ -207,7 +224,7 @@ producer. Runtime manifest/hash checks validate that supplied installation, not
 the authenticity of a download. For tests:
 
 ```sh
-npm run test:runtime # resolver/build-tool unit tests; no native library required
+npm run test:unit # source runtime/build/review-contract/compatibility tests; no native codegen
 ATOMIC_RUNTIME_DIR=/absolute/path/to/atomic-install npm test
 ```
 
@@ -521,8 +538,8 @@ generation alone grants no remote signing authority.
 `/atomic.ProvenanceService/DispatchTurnEvent` embedded route. An earlier local
 v0.22.1 build advertised that method in its descriptor but did not dispatch it.
 The producer repair under `ATOM::continuouslee::185` restores the canonical
-handler and validation; native lifecycle tests now pass against the repaired
-runtime. A matching descriptor proves schema compatibility, not implementation
+handler and validation; the historical validation record in the rollout document
+reports its native lifecycle results. A matching descriptor proves schema compatibility, not implementation
 coverage. Keep the full native tests enabled—never add a CLI fallback, downgrade
 the review contract or accept those lifecycle failures as a passing gate.
 

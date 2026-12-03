@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { call, proto } from './native.js';
+import { call, proto, requireReviewSupport as requireNativeReviewSupport } from './native.js';
 import type { atomic as Contract } from './generated/proto.cjs';
 
 export type GetVaultOptions = Omit<Contract.GetVaultEntryRequest.$Properties, 'repository'>;
@@ -160,6 +160,11 @@ export class AtomicRepository {
     readonly reference: Contract.RepositoryRef,
     readonly workspace: Contract.WorkspaceInfo | undefined,
   ) {}
+
+  /** Validate the complete native review lifecycle without issuing any RPC. */
+  requireReviewSupport(): void {
+    requireNativeReviewSupport();
+  }
 
   /** Track explicit working-copy paths; no implicit add-all or CLI fallback. */
   async add(paths: string[], options: AddOptions = {}): Promise<Contract.AddFilesResponse> {

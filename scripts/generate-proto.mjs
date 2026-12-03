@@ -1,20 +1,20 @@
 import { createRequire } from 'node:module';
-import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadAddon } from './addon.mjs';
+import { loadRuntime } from './addon.mjs';
 import { visitReviewService } from './review-contract.mjs';
+import { generateContract } from './compatibility-contract.mjs';
 
 const require = createRequire(import.meta.url);
 const protobuf = require('protobufjs');
 require('protobufjs/ext/descriptor');
 const pbjs = require('protobufjs-cli/pbjs');
 const pbts = require('protobufjs-cli/pbts');
-const native = loadAddon();
-const descriptor = native.descriptor();
+const runtime = loadRuntime();
+const { descriptor } = runtime;
 const root = protobuf.Root.fromDescriptor(descriptor).resolveAll();
 // Generate only the supported methods' messages and their referenced types.
 // The full descriptor remains owned by libatomic, not by this package.
@@ -60,6 +60,7 @@ for (const name of [
 // request/response message names. Require the operations our wrappers support,
 // then import the service's complete transitive message/enum closure.
 visitReviewService(root, visit);
+const runtimeContract = generateContract(runtime);
 const contract = { nested: {} };
 for (const type of needed) {
   let namespace = contract;
@@ -82,8 +83,7 @@ try {
   const generated = join(destination, 'proto.cjs');
   writeFileSync(generated, source);
   writeFileSync(join(destination, 'proto.d.cts'), await run(pbts, [generated]));
-  const hash = createHash('sha256').update(descriptor).digest('hex');
-  writeFileSync(join(destination, 'runtime-contract.ts'), `// Generated from the producer's full embedded descriptor.\nexport const descriptorSha256 = '${hash}';\n`);
+  writeFileSync(join(destination, 'runtime-contract.ts'), runtimeContract);
   console.log('Generated JS and TypeScript types from libatomic\'s embedded protobuf contract.');
 } finally {
   rmSync(scratch, { recursive: true, force: true });

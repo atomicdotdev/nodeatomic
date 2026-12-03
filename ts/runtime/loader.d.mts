@@ -27,9 +27,15 @@ export interface RuntimeOptions {
   expectedDescriptorSha256?: string;
   load?: (path: string) => NativeAddon;
 }
+export interface LoadedRuntime {
+  addon: NativeAddon;
+  descriptor: Buffer;
+  manifest?: RuntimeManifest;
+}
 export class AtomicRuntimeError extends Error {
   readonly code: string;
   constructor(code: string, message: string, cause?: unknown);
 }
 export function resolveRuntime(options?: RuntimeOptions): { path: string; manifest?: RuntimeManifest };
+export function loadRuntime(options?: RuntimeOptions): LoadedRuntime;
 export function loadAddon(options?: RuntimeOptions): NativeAddon;

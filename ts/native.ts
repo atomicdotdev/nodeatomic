@@ -1,20 +1,16 @@
 import protocol from './generated/proto.cjs';
-import { descriptorSha256 } from './generated/runtime-contract.js';
-import { loadAddon, type NativeAddon } from './runtime/loader.mjs';
+import { consumerMethods, alternateMethodContracts } from './generated/runtime-contract.js';
+import { createRuntimeClient } from './runtime/compatibility.mjs';
 
 /** Codecs/types generated from the installed addon, not a separate schema. */
 export const proto = protocol.atomic;
 
-let native: NativeAddon | undefined;
+// Importing codecs/the public API does not require an Atomic installation.
+// The client verifies and parses a runtime once, then gates each method closure.
+const runtime = createRuntimeClient({ methods: consumerMethods, alternatives: alternateMethodContracts });
 
-/** Invoke a supported local service method without sockets or subprocesses. */
-export async function call(method: string, request: Uint8Array): Promise<Uint8Array> {
-  if (typeof method !== 'string' || !(request instanceof Uint8Array)) {
-    throw new TypeError('call requires a method string and protobuf request bytes');
-  }
-  // Importing codecs/the public API does not require an Atomic installation.
-  // Cache only a successfully validated runtime; a failed attempt can be retried
-  // after explicit configuration, without hiding the original failure.
-  native ??= loadAddon({ expectedDescriptorSha256: descriptorSha256 });
-  return native.call(method, Buffer.from(request));
-}
+/** Invoke a compatible local unary method without sockets or subprocesses. */
+export const call = runtime.call;
+
+/** Validate the complete native review lifecycle without issuing any RPC. */
+export const requireReviewSupport = runtime.requireReviewSupport;

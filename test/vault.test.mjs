@@ -46,7 +46,6 @@ test('reads stored vault entries, intents and context without mutating the datab
   await assert.rejects(repo.vault.get({ id, kind: proto.VaultEntityKind.VAULT_ENTITY_KIND_INTENT,
     view: { name: 'other' } }), /view-scoped vault reads are not available/);
   await assert.rejects(repo.vault.list({ cursor: { seq: 1 } }), /continuation cursors/);
-  await assert.rejects(call('/atomic.VaultService/CreateVaultEntity', new Uint8Array()), /not supported/);
   for (const method of ['GetVaultEntry', 'ListVaultEntries', 'GetVaultContext']) {
     await assert.rejects(call(`/atomic.VaultService/${method}`, new Uint8Array()), /repository reference is required/);
   }

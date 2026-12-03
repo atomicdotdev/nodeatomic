@@ -68,8 +68,8 @@ test('missing addon fails clearly instead of trying to compile Atomic', async (t
   const root = await fixture(t);
   const module = pathToFileURL(join(root, 'scripts/addon.mjs')).href;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
-    import { loadAddon } from ${JSON.stringify(module)};
-    try { loadAddon(); } catch (error) { console.error(error.code); process.exit(1); }
+    import { loadRuntime } from ${JSON.stringify(module)};
+    try { loadRuntime(); } catch (error) { console.error(error.code); process.exit(1); }
   `], { cwd: root, env: isolatedRuntimeEnv(root), encoding: 'utf8', timeout: 10_000 });
   assert.equal(result.status, 1);
   assert.equal(result.stderr.trim(), 'ATOMIC_RUNTIME_NOT_FOUND');

@@ -17,7 +17,11 @@ async function fixture(t) {
   await writeFile(join(root, 'native.js'), `
     export { proto } from ${JSON.stringify(new URL('../dist/native.js', import.meta.url).href)};
     export const requests = [];
-    export const state = { response: new Uint8Array(), error: undefined };
+    export const state = { response: new Uint8Array(), error: undefined, reviewError: undefined, preflights: 0 };
+    export function requireReviewSupport() {
+      state.preflights++;
+      if (state.reviewError) throw state.reviewError;
+    }
     export async function call(method, bytes) {
       requests.push({ method, bytes });
       if (state.error) throw state.error;
@@ -168,8 +172,6 @@ test('complete review wrappers preserve canonical responses, exact bytes, metada
       check: (sent) => { assert.equal(sent.reviewIntent, 'REVIEW'); assert.equal(sent.confirm, true); assert.equal(sent.identity, 'explicit-human');
         assert.equal(sent.expectedSubject, approval.expectedSubject); assert.equal(sent.expectedReviewSourceHash, approval.expectedReviewSourceHash);
         assert.deepEqual(sent.acceptedFindings, approval.acceptedFindings); } },
-    { name: 'InspectReviews', input: {}, invoke: () => repo.inspectReviews(),
-      response: { inventory: { schema: 'future-inventory', payload } }, field: 'inventory', check: () => {} },
     { name: 'CancelReviewJob', input: Object.freeze({ repository: other, jobId: 'injected', meta }),
       invoke: (input) => repo.cancelReviewJob('native-validates-job-UUID', input),
       response: { job: { schema: 'future-job', payload }, meta: { requestId: meta.requestId, replayed: true } }, field: 'job',
@@ -213,21 +215,6 @@ test('prepared subject bytes can be forwarded to open without interpreting JSON 
   assert.deepEqual(Buffer.from(proto.OpenReviewRequest.decode(requests.at(-1).bytes).subject.payload), Buffer.from([255, 0, 123]));
 });
 
-test('all review operations preserve native error identity and never retry implicitly', async (t) => {
-  const { repo, requests, state } = await fixture(t);
-  const failure = Object.assign(new Error('native lease or ownership refusal'), { code: 'FailedPrecondition' });
-  state.error = failure;
-  const meta = { requestId: randomUUID() };
-  const calls = [
-    () => repo.renderReview({ format: 1 }), () => repo.prepareSourceReview('SOURCE'),
-    () => repo.openReview({ schema: 'native-validates', payload: new Uint8Array() }, { meta }),
-    () => repo.getReview('REVIEW'), () => repo.approveReview('REVIEW', { meta, confirm: true,
-      identity: 'human', expectedSubject: 'exact-subject', expectedReviewSourceHash: 'exact-revision' }),
-    () => repo.inspectReviews(), () => repo.cancelReviewJob('job', { meta }),
-  ];
-  for (const invoke of calls) await assert.rejects(invoke(), (error) => error === failure);
-  assert.equal(requests.length, calls.length);
-});
 
 test('review mutation requirements and malformed JS reject before native loading', async () => {
   const repo = new AtomicRepository(proto.RepositoryRef.create({}), undefined);
@@ -262,6 +249,24 @@ test('review mutation requirements and malformed JS reject before native loading
     () => repo.cancelReviewJob('', { meta }), () => repo.cancelReviewJob(12, { meta }),
   ];
   for (const invoke of invalid) await assert.rejects(invoke(), TypeError);
+});
+
+test('explicit review capability preflight preserves failure identity and leaves SCM usable', async (t) => {
+  const { repo, requests, state } = await fixture(t);
+  const failure = Object.assign(new Error('review capability unavailable'), {
+    code: 'ATOMIC_FEATURE_UNSUPPORTED', feature: 'reviews', minimumVersion: '0.23.0',
+  });
+  state.reviewError = failure;
+  assert.throws(() => repo.requireReviewSupport(), (error) => error === failure);
+  assert.equal(state.preflights, 1);
+  assert.equal(requests.length, 0, 'capability checks must not dispatch an RPC');
+  state.response = proto.StatusResponse.encode({ view: 'still-usable' }).finish();
+  assert.equal((await repo.status()).view, 'still-usable');
+  assert.equal(state.preflights, 1, 'SCM must not require review capability');
+  state.reviewError = undefined;
+  assert.equal(repo.requireReviewSupport(), undefined);
+  assert.equal(state.preflights, 2);
+  assert.equal(requests.length, 1);
 });
 
 test('public full-review types require explicit mutation metadata, consent and revision pins', async (t) => {

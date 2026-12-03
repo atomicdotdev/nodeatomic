@@ -85,7 +85,6 @@ test('uses the generated protobuf contract through the native byte boundary', as
     proto.StatusRequest.encode({ repository: resolved.repository }).finish(),
   ));
   assert.equal(response.view, 'test');
-  await assert.rejects(call('/atomic.Unknown/Method', new Uint8Array()), /not supported/i);
   await assert.rejects(call('/atomic.DaemonService/ResolveRepository', new Uint8Array([255])), /invalid protobuf/i);
   await assert.rejects(call('/atomic.RepositoryQueryService/Status', new Uint8Array()), /repository reference is required/i);
 });

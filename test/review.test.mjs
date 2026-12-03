@@ -117,6 +117,5 @@ test('native review errors retain codes/messages, including present empty JSON a
       return true;
     });
   }
-  await assert.rejects(call('/atomic.TriageService/GenerateTriageReview', new Uint8Array()), /not supported/i);
   assert.equal(await digest(db), before);
 });

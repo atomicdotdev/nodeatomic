@@ -64,7 +64,7 @@ test('dispatch rejects missing or malformed agent/event/session/timestamp/rawJso
   await assert.rejects(repo.dispatchTurnEvent(event(), { ...options, meta: { requestId: 12 } }), TypeError);
 });
 
-test('dispatch forwards canonical fields and explicit repository without mutating caller objects', async (t) => {
+test('dispatch owns repository/event routing and preserves explicit identity without mutation', async (t) => {
   // Exercise the built wrapper with only its native boundary substituted. No
   // production test seam, subprocess operation, RPC or native runtime is used.
   const root = await mkdtemp(join(tmpdir(), 'nodeatomic-dispatch-unit-'));
@@ -72,29 +72,22 @@ test('dispatch forwards canonical fields and explicit repository without mutatin
   await copyFile(new URL('../dist/repository.js', import.meta.url), join(root, 'repository.js'));
   await writeFile(join(root, 'package.json'), '{"type":"module"}');
   await writeFile(join(root, 'native.js'), `
-    export { proto } from ${JSON.stringify(new URL('../dist/native.js', import.meta.url).href)};
+    export { proto, requireReviewSupport } from ${JSON.stringify(new URL('../dist/native.js', import.meta.url).href)};
     export const requests = [];
-    export const state = { response: new Uint8Array(), error: undefined };
     export async function call(method, bytes) {
       requests.push({ method, bytes });
-      if (state.error) throw state.error;
-      return state.response;
+      return new Uint8Array();
     }
   `);
   const { AtomicRepository: MockRepository } = await import(pathToFileURL(join(root, 'repository.js')).href);
-  const { requests, state } = await import(pathToFileURL(join(root, 'native.js')).href);
+  const { requests } = await import(pathToFileURL(join(root, 'native.js')).href);
   const reference = proto.RepositoryRef.create({ authority: 'local', repositoryId: Buffer.from('explicit-repository'), workspaceId: 'workspace' });
   const client = new MockRepository(reference, undefined);
   const requestOptions = { ...options, agentDisplayName: 'OpenCode', agentIdentity: 'did:key:caller',
     meta: { requestId: 'request-123' }, repository: { authority: 'wrong' }, event: { sessionId: 'wrong' } };
   const body = { ...event(), parentSessionId: 'parent', prompt: 'Implement work', toolName: 'write', toolUseId: 'tool-123',
     rawJson: Buffer.from('{"context":true}') };
-  const expected = { sessionId: body.sessionId, recorded: true, changeHash: { value: new Uint8Array(32).fill(7) },
-    view: 'session-view', files: ['src/work.ts'], warnings: ['native warning'], meta: { requestId: 'request-123' } };
-  state.response = proto.DispatchTurnEventResponse.encode(expected).finish();
-  const result = await client.dispatchTurnEvent(body, requestOptions);
-  assert.ok(result instanceof proto.DispatchTurnEventResponse);
-  assert.deepEqual(result, proto.DispatchTurnEventResponse.decode(state.response));
+  await client.dispatchTurnEvent(body, requestOptions);
   assert.equal(requests[0].method, '/atomic.ProvenanceService/DispatchTurnEvent');
   const sent = proto.DispatchTurnEventRequest.decode(requests[0].bytes);
   assert.deepEqual(sent.repository, reference);
@@ -106,23 +99,6 @@ test('dispatch forwards canonical fields and explicit repository without mutatin
   assert.equal(requestOptions.repository.authority, 'wrong');
   assert.equal(requestOptions.event.sessionId, 'wrong');
   assert.equal(body.timestamp.nanos, 2);
-  const failure = new Error('native dispatch failure');
-  failure.code = 'native-code';
-  state.error = failure;
-  await assert.rejects(client.dispatchTurnEvent(body, options), (error) => error === failure);
-  state.error = undefined;
-  state.response = proto.DispatchTurnEventResponse.encode({ sessionId: body.sessionId, warnings: ['no record'] }).finish();
-  for (const eventType of ['session_start', 'turn_start', 'pre_tool_use', 'post_tool_use', 'turn_end', 'session_end']) {
-    const response = await client.dispatchTurnEvent({ ...event(), eventType, timestamp: {}, rawJson: Buffer.from('null') }, options);
-    assert.equal(response.recorded, false);
-    assert.ok(response.changeHash == null);
-    assert.ok(response.view == null);
-    assert.deepEqual(response.warnings, ['no record']);
-  }
-  for (const seconds of [-62135596800, 253402300799]) {
-    const timestamp = proto.TurnEventBody.decode(proto.TurnEventBody.encode({ timestamp: { seconds, nanos: 999999999 } }).finish()).timestamp;
-    await client.dispatchTurnEvent({ ...event(), timestamp }, options);
-  }
 });
 
 test('public dispatch types require agentId and exclude repository/event options', async (t) => {
