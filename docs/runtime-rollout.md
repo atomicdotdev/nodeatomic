@@ -77,11 +77,21 @@ must be recorded separately after the actual selected artifact has been tested.
 
 ## SDK release pipeline
 
-`publish.yml` accepts four reviewed immutable producer inputs: release tag, full
-source revision, checksum-file SHA-256, and full descriptor SHA-256. It records
-them with the SDK revision in `dist/release-provenance.json` and the downloadable
-release artifact. Producer pins are explicit workflow inputs, not a mutable
-latest-release lookup or a workstation development artifact.
+`publish.yml` accepts an optional `runtime_tag`: blank selects GitHub's latest
+stable Atomic release; an exact published tag can select a stable or prerelease
+producer. Discovery resolves one build-time snapshot and saves the five-field
+`runtime-lock.json`. Every native job consumes that lock without querying latest.
+The SDK tarball embeds the same pins alongside its source revision in
+`dist/release-provenance.json`; the workflow artifact also carries the lock.
+
+Discovery trusts GitHub's authenticated release API and release-asset digests,
+not manually reviewed hash inputs or release-note text. It resolves the actual
+Git tag commit (peeling annotated tags), never a mutable `target_commitish` branch.
+The authenticated host archive supplies the descriptor hash from its manifest;
+the loaded binary must match that hash and expose all eight review methods.
+Missing/duplicate/unuploaded assets, absent digests, drafts, incomplete runtimes
+and metadata mismatches fail closed. Default selection rejects prereleases even
+when their GitHub prerelease flag is incorrect. No older-release fallback occurs.
 
 The workflow authenticates the checksum file and each host archive before
 extraction, then validates manifest identity, binary/descriptor integrity and
@@ -97,6 +107,41 @@ on reviewed `release` history, explicit `publish=true`, protected GitHub `npm`
 environment approval and npm trusted publishing. Configure required reviewers
 and tag restrictions on that environment before enabling publication. See the
 [release and bootstrap instructions](../README.md#ci-and-npm-releases).
+
+Each build that invokes discovery can resolve a newer latest release, including
+a full workflow rerun. Re-running only downstream jobs uses the saved artifact
+lock. To reproduce a prior runtime's exact inputs locally, use the saved lock:
+
+```sh
+node scripts/release-runtime.mjs --lock /path/to/runtime-lock.json --output /absolute/new/runtime-directory
+```
+
+An explicit tag prevents selecting a newer version but does not replace the
+saved checksum pins if upstream assets or tags are later changed. API credentials
+are scoped to discovery; the publishing job still installs no dependencies and
+does not run discovery or rebuild the artifact.
+
+Local discovery uses `node scripts/release-discovery.mjs --output runtime-lock.json
+--runtime-dir /absolute/new/runtime-directory` (one command). Set `RUNTIME_TAG`
+for an explicit tag; otherwise it selects latest stable. Existing locks and
+runtime directories are never overwritten.
+
+### Dynamic discovery verification
+
+On macOS ARM64 with Node v22.23.5, the real CLI resolved latest stable to
+`v0.23.0`; an explicit-tag discovery produced the same five-field lock. The
+release planner consumed that file without manual pins, and the downstream
+fixed-lock installer authenticated and loaded the selected runtime. An existing
+runtime directory remained untouched; unsupported `v0.22.1` left no lock,
+runtime directory or GitHub environment output.
+
+- Source/release-boundary suite: **260 passed on each of Node 18 and Node 22**.
+- Code generation, TypeScript build and full source/native suite from the
+  dynamically discovered producer: **304 passed, 0 failed, 0 skipped**.
+- Workflow lint passed. The mislabeled-prerelease regression failed before the
+  default-stable guard was tightened and passed afterward.
+
+These are local macOS checks, not hosted Linux/Windows native or Electron proof.
 
 ### Published v0.23.0 producer
 
@@ -127,8 +172,8 @@ suite: **172 passed, 0 failed, 0 skipped**. The production dependency audit
 reported **0 vulnerabilities**. No runtime compatibility code changes were needed.
 
 After this workflow reaches the default branch, dispatch `publish.yml` with
-`runtime_tag`, `runtime_revision`, `checksums_sha256` and `descriptor_sha256`
-from these pins, leaving `publish=false`. Require all six installed-package
+`runtime_tag=v0.23.0` (or blank for latest stable), leaving `publish=false`.
+The revision and both checksum pins above are discovered automatically. Require all six installed-package
 OS/Node jobs to pass before using its exact `nodeatomic-release` tarball for
 bootstrap. The SDK remains version 0.1.0, independent of the runtime version.
 No hosted native/Electron support or npm publication is implied by these pins.

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { validateRuntimeLock } from './release-runtime.mjs';
 
@@ -24,15 +24,12 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
   if (!['true', 'false'].includes(env.PUBLISH ?? 'false')) throw new Error('PUBLISH must be true or false.');
   const publish = env.PUBLISH === 'true';
   const plan = releasePlan({ version: pkg.version, revision: env.SDK_REVISION, ref: env.GITHUB_REF,
-    repository: env.GITHUB_REPOSITORY, publish, runtime: {
-      repository: 'atomicdotdev/atomic', tag: env.RUNTIME_TAG, revision: env.RUNTIME_REVISION,
-      checksumsSha256: env.RUNTIME_CHECKSUMS_SHA256, descriptorSha256: env.RUNTIME_DESCRIPTOR_SHA256,
-    } });
+    repository: env.GITHUB_REPOSITORY, publish,
+    runtime: JSON.parse(readFileSync('runtime-lock.json', 'utf8')) });
   if (publish) {
     // checkout fetches full history; release tags must point into reviewed release history.
     execFileSync('git', ['merge-base', '--is-ancestor', plan.revision, 'origin/release'], { stdio: 'inherit' });
   }
-  writeFileSync('runtime-lock.json', `${JSON.stringify(plan.runtimeLock, null, 2)}\n`, { flag: 'wx' });
   if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT,
     `version=${plan.version}\nrevision=${plan.revision}\ndist_tag=${plan.distTag}\n`);
   console.log(`${pkg.name}@${plan.version}: ${publish ? 'publication requested' : 'validation only'}; npm tag ${plan.distTag}`);

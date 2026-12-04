@@ -37,7 +37,7 @@
     "build": "npm run generate:proto && npm run build:ts",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:runtime": "node --test test/runtime.test.mjs test/build.test.mjs",
-    "test:unit": "node --test test/runtime.test.mjs test/build.test.mjs test/review-contract.test.mjs test/runtime-compatibility.test.mjs test/release-runtime.test.mjs test/release-package.test.mjs test/release-plan.test.mjs",
+    "test:unit": "node --test test/runtime.test.mjs test/build.test.mjs test/review-contract.test.mjs test/runtime-compatibility.test.mjs test/release-runtime.test.mjs test/release-discovery.test.mjs test/release-package.test.mjs test/release-plan.test.mjs",
     "release:runtime": "node scripts/release-runtime.mjs",
     "release:package": "node scripts/release-package.mjs",
     "status": "node scripts/status.mjs"

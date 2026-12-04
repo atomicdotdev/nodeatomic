@@ -227,12 +227,14 @@ It needs neither generated codecs nor a native installation.
 
 `.github/workflows/publish.yml` is an explicit, validation-first release workflow:
 
-1. Supply a published Atomic release tag, full source revision, SHA-256 of its
-   `checksums-sha256.txt`, and full descriptor SHA-256. No mutable `latest` input,
-   source checkout or Rust compilation is used. Missing runtime capabilities fail.
-2. Verify the checksum file and host archive, safely extract the matching
-   CLI/library/manifest, then enforce platform, binary/descriptor integrity,
-   version/revision pins and all eight ReviewService methods.
+1. Leave `runtime_tag` blank to resolve the latest stable Atomic release once,
+   or supply an exact published tag (including a prerelease). Discover its actual
+   tag commit and release-asset SHA-256 digests through GitHub's API; no manual
+   revision/checksum/descriptor inputs, source checkout or Rust build are needed.
+2. Authenticate the checksum file and host archive, safely extract the matching
+   CLI/library/manifest, derive the descriptor pin and save `runtime-lock.json`.
+   Enforce platform, version/revision, binary/descriptor integrity and all eight
+   ReviewService methods. Downstream jobs use only that saved lock, not latest.
 3. Generate/build once, audit dependencies, and pack `@atomicdotdev/nodeatomic`.
    The tarball embeds SDK source/runtime provenance; the workflow records its
    independent SHA-256. Native binaries, credentials and source trees cannot ship.
@@ -246,15 +248,15 @@ It needs neither generated codecs nor a native installation.
 
 Leave `publish=false` to retain the verified `nodeatomic-release` artifact without
 publishing. Review and commit the intended SDK version before tagging; npm versions
-are independent of Atomic versions. Runtime pins are explicit workflow inputs and
-are retained in the artifact and `dist/release-provenance.json`, not guessed here.
+are independent of Atomic versions. Discovered runtime pins are retained in
+`runtime-lock.json`, the artifact and `dist/release-provenance.json`.
 
 ### One-time publisher setup
 
-- Use a published complete-review Atomic runtime. The authenticated
-  [v0.23.0 producer pins](docs/runtime-rollout.md#published-v0230-producer)
-  are recorded with verification boundaries. Published 0.22.1 lacks ReviewService
-  and cannot build this SDK, despite sharing a version label with development artifacts.
+- Use a published complete-review Atomic runtime. Discovery defaults to latest
+  stable and fails rather than falling back if required capabilities are absent.
+  The authenticated [v0.23.0 snapshot](docs/runtime-rollout.md#published-v0230-producer)
+  records known-good pins; published 0.22.1 lacks ReviewService and cannot build this SDK.
 - Confirm npm publishing rights to the `atomicdotdev` scope. Bootstrap the first
   package with the fully validated CI tarball using a maintainer account/2FA:
   `npm publish ./nodeatomic.tgz --ignore-scripts --access public --tag latest`
@@ -265,8 +267,8 @@ are retained in the artifact and `dist/release-provenance.json`, not guessed her
   owner `atomicdotdev`, repository `nodeatomic`, workflow `publish.yml`, environment
   `npm`, with direct `npm publish` allowed. No long-lived `NPM_TOKEN` is used.
   Configure it near the first OIDC run: an unused configuration expires in two days.
-- Then dispatch Publish SDK on the matching SDK tag with reviewed runtime pins and
-  `publish=true`. All platform gates rerun before publication. The bootstrap version
+- Then dispatch Publish SDK on the matching SDK tag with `publish=true`, optionally
+  selecting `runtime_tag`. All platform gates rerun before publication. The bootstrap version
   cannot be published twice; bump the SDK version for its first subsequent OIDC release.
 
 For runtime compatibility and historical local evidence, see

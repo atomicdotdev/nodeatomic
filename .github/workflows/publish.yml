@@ -1,26 +1,14 @@
 name: Publish SDK
 
-# Explicit runtime pins are required even for validation-only runs. No native
-# source checkout, mutable latest input, automatic tag publish or npm token.
+# Resolve the optional Atomic tag (latest stable by default) once per run, then
+# carry its authenticated lock through every gate. No automatic publication.
 on:
   workflow_dispatch:
     inputs:
       runtime_tag:
-        description: 'Atomic release tag containing the complete ReviewService (vX.Y.Z or prerelease)'
+        description: 'Atomic release tag; leave blank to resolve the latest stable release once'
         type: string
-        required: true
-      runtime_revision:
-        description: 'Full Atomic source commit from its runtime manifests'
-        type: string
-        required: true
-      checksums_sha256:
-        description: 'Reviewed SHA-256 of the release checksums-sha256.txt file'
-        type: string
-        required: true
-      descriptor_sha256:
-        description: 'Reviewed full protobuf descriptor SHA-256 from the runtime manifests'
-        type: string
-        required: true
+        required: false
       publish:
         description: 'Publish after all gates pass (requires matching SDK version tag and npm environment approval)'
         type: boolean
@@ -45,9 +33,6 @@ jobs:
       dist_tag: ${{ steps.plan.outputs.dist_tag }}
     env:
       RUNTIME_TAG: ${{ inputs.runtime_tag }}
-      RUNTIME_REVISION: ${{ inputs.runtime_revision }}
-      RUNTIME_CHECKSUMS_SHA256: ${{ inputs.checksums_sha256 }}
-      RUNTIME_DESCRIPTOR_SHA256: ${{ inputs.descriptor_sha256 }}
       PUBLISH: ${{ inputs.publish }}
     steps:
       - uses: actions/checkout@v4
@@ -58,6 +43,11 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts
+      - run: npm run test:unit
+      - name: Discover and verify Atomic release once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-discovery.mjs --output runtime-lock.json --runtime-dir "${{ runner.temp }}/atomic-runtime"
       - name: Validate pins and SDK publication identity
         id: plan
         shell: bash
@@ -65,9 +55,6 @@ jobs:
           SDK_REVISION="$(git rev-parse HEAD)"
           export SDK_REVISION
           node scripts/release-plan.mjs
-      - run: npm run test:unit
-      - name: Verify and extract pinned build runtime
-        run: node scripts/release-runtime.mjs --lock runtime-lock.json --output "${{ runner.temp }}/atomic-runtime"
       - name: Generate codecs and build JavaScript once
         run: npm run build
       - run: npm audit --omit=dev --audit-level=low
