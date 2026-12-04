@@ -7,7 +7,7 @@ installation, publish a release or change a loaded editor process.
 
 ## Canonical compatibility policy
 
-The independent SCM baseline is published **Atomic 0.22.0**. The upcoming public
+The independent SCM baseline is published **Atomic 0.22.0**. The public
 review minimum is **0.23.0**. Reviews require all eight compatible unary native
 methods: `GenerateReview`, `RenderReview`, `PrepareSourceReview`, `GetReview`,
 `InspectReviews`, `OpenReview`, `ApproveReview`, and `CancelReviewJob`. A compatible
@@ -80,8 +80,8 @@ must be recorded separately after the actual selected artifact has been tested.
 `publish.yml` accepts four reviewed immutable producer inputs: release tag, full
 source revision, checksum-file SHA-256, and full descriptor SHA-256. It records
 them with the SDK revision in `dist/release-provenance.json` and the downloadable
-release artifact. There is intentionally no checked-in invented pin for a
-not-yet-published complete-review runtime.
+release artifact. Producer pins are explicit workflow inputs, not a mutable
+latest-release lookup or a workstation development artifact.
 
 The workflow authenticates the checksum file and each host archive before
 extraction, then validates manifest identity, binary/descriptor integrity and
@@ -98,12 +98,45 @@ environment approval and npm trusted publishing. Configure required reviewers
 and tag restrictions on that environment before enabling publication. See the
 [release and bootstrap instructions](../README.md#ci-and-npm-releases).
 
-The public macOS ARM64 **0.22.1** archive was checksum-verified and rejected by
-the release downloader because it has no ReviewService. The development producer
-recorded below supports local implementation validation but is not a published
-release input. Record current verification against the exact selected artifacts.
-Hosted packed-SDK gates require the actual published producer; neither this
-result nor ordinary source CI certifies cross-platform native or Electron support.
+### Published v0.23.0 producer
+
+The published [Atomic v0.23.0 release](https://github.com/atomicdotdev/atomic/releases/tag/v0.23.0)
+provides the complete ReviewService. The tag API resolves directly to the commit
+below. These pins were checked against GitHub's release-asset digests, the actual
+downloaded checksum file and all three supported platform archives:
+
+```json
+{
+  "repository": "atomicdotdev/atomic",
+  "tag": "v0.23.0",
+  "revision": "e3814047b81e2f5130dd7bf0f8a4da5aaef25ad6",
+  "checksumsSha256": "5fd4986dbae6653b824280870559427d3ed9b63065f9f00790a833ef4beae6f9",
+  "descriptorSha256": "411197638394595f6bb02f2309c55162e73fa165b33202ecb6acdd464d494a69"
+}
+```
+
+macOS ARM64, Linux x64 glibc and Windows x64 manifests agree on the release,
+revision and descriptor hash. Each archive and library checksum was verified.
+The macOS release downloader also loaded the actual library, authenticated its
+embedded descriptor and verified all eight review methods. Foreign-platform
+archive/manifest checks are not native execution evidence.
+
+Local validation on macOS ARM64 with Node v24.14.1 regenerated codecs and
+contracts from this published library, compiled TypeScript and passed the full
+suite: **172 passed, 0 failed, 0 skipped**. The production dependency audit
+reported **0 vulnerabilities**. No runtime compatibility code changes were needed.
+
+After this workflow reaches the default branch, dispatch `publish.yml` with
+`runtime_tag`, `runtime_revision`, `checksums_sha256` and `descriptor_sha256`
+from these pins, leaving `publish=false`. Require all six installed-package
+OS/Node jobs to pass before using its exact `nodeatomic-release` tarball for
+bootstrap. The SDK remains version 0.1.0, independent of the runtime version.
+No hosted native/Electron support or npm publication is implied by these pins.
+
+The earlier public macOS ARM64 **0.22.1** rejection remains valid: that release
+has no ReviewService. Historical development-runtime evidence below is not
+evidence about this published producer.
+
 
 ## Earlier local source-cutover validation
 

@@ -82,8 +82,8 @@ run on the first Atomic operation. Discovery failures are not cached.
 
 ### Validation and compatibility
 
-The SCM baseline is **Atomic 0.22.0**. Reviews have an upcoming public minimum
-of **Atomic 0.23.0**, and require the complete compatible eight-method native
+The SCM baseline is **Atomic 0.22.0**. The public review minimum is
+**Atomic 0.23.0**, with the complete compatible eight-method native
 ReviewService: generation, rendering, source preparation, pinned open/get,
 approval, inspection and legacy cleanup. A development **0.22.1** artifact can
 provide that capability, but a version label alone never authorizes a method.
@@ -251,9 +251,10 @@ are retained in the artifact and `dist/release-provenance.json`, not guessed her
 
 ### One-time publisher setup
 
-- Publish a complete-review Atomic runtime release/prerelease first. Published
-  0.22.1 lacks ReviewService and cannot build this SDK, despite sharing a version
-  label with compatible development artifacts.
+- Use a published complete-review Atomic runtime. The authenticated
+  [v0.23.0 producer pins](docs/runtime-rollout.md#published-v0230-producer)
+  are recorded with verification boundaries. Published 0.22.1 lacks ReviewService
+  and cannot build this SDK, despite sharing a version label with development artifacts.
 - Confirm npm publishing rights to the `atomicdotdev` scope. Bootstrap the first
   package with the fully validated CI tarball using a maintainer account/2FA:
   `npm publish ./nodeatomic.tgz --ignore-scripts --access public --tag latest`
