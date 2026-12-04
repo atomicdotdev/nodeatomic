@@ -7,7 +7,7 @@ installation, publish a release or change a loaded editor process.
 
 ## Canonical compatibility policy
 
-The independent SCM baseline is published **Atomic 0.22.0**. The upcoming public
+The independent SCM baseline is published **Atomic 0.22.0**. The public
 review minimum is **0.23.0**. Reviews require all eight compatible unary native
 methods: `GenerateReview`, `RenderReview`, `PrepareSourceReview`, `GetReview`,
 `InspectReviews`, `OpenReview`, `ApproveReview`, and `CancelReviewJob`. A compatible
@@ -45,8 +45,9 @@ npm pack --dry-run
 Codecs/types, current full descriptor provenance and canonical method contracts
 are regenerated together from the selected library's embedded descriptor. No
 handwritten production schema or native binary belongs in the consumer package.
-Vendor the built package from committed nodeatomic source without downstream
-runtime patches. Do not change only a compatibility hash to force acceptance.
+The SDK release workflow packs this generated output once; downstream consumers
+can pin the public package without runtime patches. Sherpa's migration from its
+vendored consumer is separate work. Do not change a compatibility hash to force acceptance.
 
 The audited published baseline reference is committed independently of the
 current producer:
@@ -74,7 +75,115 @@ lifecycle, review approval/replay/lease and repository tests enabled; do not
 suppress native failures or substitute mock echoes. Current validation results
 must be recorded separately after the actual selected artifact has been tested.
 
-## Current local source-cutover validation
+## SDK release pipeline
+
+`publish.yml` accepts an optional `runtime_tag`: blank selects GitHub's latest
+stable Atomic release; an exact published tag can select a stable or prerelease
+producer. Discovery resolves one build-time snapshot and saves the five-field
+`runtime-lock.json`. Every native job consumes that lock without querying latest.
+The SDK tarball embeds the same pins alongside its source revision in
+`dist/release-provenance.json`; the workflow artifact also carries the lock.
+
+Discovery trusts GitHub's authenticated release API and release-asset digests,
+not manually reviewed hash inputs or release-note text. It resolves the actual
+Git tag commit (peeling annotated tags), never a mutable `target_commitish` branch.
+The authenticated host archive supplies the descriptor hash from its manifest;
+the loaded binary must match that hash and expose all eight review methods.
+Missing/duplicate/unuploaded assets, absent digests, drafts, incomplete runtimes
+and metadata mismatches fail closed. Default selection rejects prereleases even
+when their GitHub prerelease flag is incorrect. No older-release fallback occurs.
+
+The workflow authenticates the checksum file and each host archive before
+extraction, then validates manifest identity, binary/descriptor integrity and
+the complete ReviewService. It builds once and tests the same npm tarball in
+fresh consumer installations on Node 18/22 across all three supported native
+platforms. The installed-consumer gate covers SCM, lifecycle, vault, generation,
+pinned review opening/approval, durable replay and failure boundaries. The
+credential-bearing publisher rechecks the independent tarball hash and inventory
+without installing dependencies or rebuilding.
+
+Validation-only is the default. Publication requires an exact SDK version tag
+on reviewed `release` history, explicit `publish=true`, protected GitHub `npm`
+environment approval and npm trusted publishing. Configure required reviewers
+and tag restrictions on that environment before enabling publication. See the
+[release and bootstrap instructions](../README.md#ci-and-npm-releases).
+
+Each build that invokes discovery can resolve a newer latest release, including
+a full workflow rerun. Re-running only downstream jobs uses the saved artifact
+lock. To reproduce a prior runtime's exact inputs locally, use the saved lock:
+
+```sh
+node scripts/release-runtime.mjs --lock /path/to/runtime-lock.json --output /absolute/new/runtime-directory
+```
+
+An explicit tag prevents selecting a newer version but does not replace the
+saved checksum pins if upstream assets or tags are later changed. API credentials
+are scoped to discovery; the publishing job still installs no dependencies and
+does not run discovery or rebuild the artifact.
+
+Local discovery uses `node scripts/release-discovery.mjs --output runtime-lock.json
+--runtime-dir /absolute/new/runtime-directory` (one command). Set `RUNTIME_TAG`
+for an explicit tag; otherwise it selects latest stable. Existing locks and
+runtime directories are never overwritten.
+
+### Dynamic discovery verification
+
+On macOS ARM64 with Node v22.23.5, the real CLI resolved latest stable to
+`v0.23.0`; an explicit-tag discovery produced the same five-field lock. The
+release planner consumed that file without manual pins, and the downstream
+fixed-lock installer authenticated and loaded the selected runtime. An existing
+runtime directory remained untouched; unsupported `v0.22.1` left no lock,
+runtime directory or GitHub environment output.
+
+- Source/release-boundary suite: **260 passed on each of Node 18 and Node 22**.
+- Code generation, TypeScript build and full source/native suite from the
+  dynamically discovered producer: **304 passed, 0 failed, 0 skipped**.
+- Workflow lint passed. The mislabeled-prerelease regression failed before the
+  default-stable guard was tightened and passed afterward.
+
+These are local macOS checks, not hosted Linux/Windows native or Electron proof.
+
+### Published v0.23.0 producer
+
+The published [Atomic v0.23.0 release](https://github.com/atomicdotdev/atomic/releases/tag/v0.23.0)
+provides the complete ReviewService. The tag API resolves directly to the commit
+below. These pins were checked against GitHub's release-asset digests, the actual
+downloaded checksum file and all three supported platform archives:
+
+```json
+{
+  "repository": "atomicdotdev/atomic",
+  "tag": "v0.23.0",
+  "revision": "e3814047b81e2f5130dd7bf0f8a4da5aaef25ad6",
+  "checksumsSha256": "5fd4986dbae6653b824280870559427d3ed9b63065f9f00790a833ef4beae6f9",
+  "descriptorSha256": "411197638394595f6bb02f2309c55162e73fa165b33202ecb6acdd464d494a69"
+}
+```
+
+macOS ARM64, Linux x64 glibc and Windows x64 manifests agree on the release,
+revision and descriptor hash. Each archive and library checksum was verified.
+The macOS release downloader also loaded the actual library, authenticated its
+embedded descriptor and verified all eight review methods. Foreign-platform
+archive/manifest checks are not native execution evidence.
+
+Local validation on macOS ARM64 with Node v24.14.1 regenerated codecs and
+contracts from this published library, compiled TypeScript and passed the full
+suite: **172 passed, 0 failed, 0 skipped**. The production dependency audit
+reported **0 vulnerabilities**. No runtime compatibility code changes were needed.
+
+After this workflow reaches the default branch, dispatch `publish.yml` with
+`runtime_tag=v0.23.0` (or blank for latest stable), leaving `publish=false`.
+The revision and both checksum pins above are discovered automatically. Require all six installed-package
+OS/Node jobs to pass before using its exact `nodeatomic-release` tarball for
+bootstrap. The SDK remains version 0.1.0, independent of the runtime version.
+No hosted native/Electron support or npm publication is implied by these pins.
+
+The earlier public macOS ARM64 **0.22.1** rejection remains valid: that release
+has no ReviewService. Historical development-runtime evidence below is not
+evidence about this published producer.
+
+
+## Earlier local source-cutover validation
 
 On macOS ARM64 with Node v24.14.1, the canonical source cutover passed:
 
