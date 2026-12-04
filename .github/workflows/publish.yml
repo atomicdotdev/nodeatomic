@@ -62,7 +62,8 @@ jobs:
         id: plan
         shell: bash
         run: |
-          export SDK_REVISION="$(git rev-parse HEAD)"
+          SDK_REVISION="$(git rev-parse HEAD)"
+          export SDK_REVISION
           node scripts/release-plan.mjs
       - run: npm run test:unit
       - name: Verify and extract pinned build runtime
