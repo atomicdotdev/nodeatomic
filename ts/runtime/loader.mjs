@@ -185,9 +185,9 @@ function dlopen(path) {
   return addon.exports;
 }
 
-/** Load an installed Node-API library and conservatively gate its protobuf
- * contract against the descriptor used to generate this consumer. */
-export function loadAddon({ expectedDescriptorSha256, load = dlopen, ...options } = {}) {
+/** Load and verify one installed library. Exact-descriptor consumers may opt in
+ * to expectedDescriptorSha256; normal dispatch checks each invoked method. */
+export function loadRuntime({ expectedDescriptorSha256, load = dlopen, ...options } = {}) {
   const runtime = resolveRuntime(options);
   if (expectedDescriptorSha256 !== undefined && !digestPattern.test(expectedDescriptorSha256)) {
     fail('ATOMIC_RUNTIME_CONTRACT', 'nodeatomic has no valid generated descriptor fingerprint; rebuild the consumer.');
@@ -223,5 +223,10 @@ export function loadAddon({ expectedDescriptorSha256, load = dlopen, ...options 
       || (expectedDescriptorSha256 && descriptorHash !== expectedDescriptorSha256)) {
     fail('ATOMIC_RUNTIME_CONTRACT', 'The loaded libatomic protobuf descriptor does not match its manifest or this nodeatomic build. Update/reinstall a matching runtime.');
   }
-  return addon;
+  return { addon, descriptor, manifest };
+}
+
+/** Preserve the low-level addon API, including optional exact-contract checks. */
+export function loadAddon(options = {}) {
+  return loadRuntime(options).addon;
 }

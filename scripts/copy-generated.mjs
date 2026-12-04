@@ -7,6 +7,7 @@ for (const file of ['proto.cjs', 'proto.d.cts']) {
 }
 const runtime = new URL('../dist/runtime/', import.meta.url);
 mkdirSync(runtime, { recursive: true });
-for (const file of ['loader.mjs', 'loader.d.mts']) {
+for (const file of ['loader.mjs', 'loader.d.mts', 'contract.mjs', 'contract.d.mts',
+  'compatibility.mjs', 'compatibility.d.mts']) {
   cpSync(new URL(`../ts/runtime/${file}`, import.meta.url), new URL(file, runtime));
 }

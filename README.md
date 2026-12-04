@@ -47,7 +47,7 @@ uses this order:
 For example:
 
 ```sh
-ATOMIC_RUNTIME_DIR=/absolute/path/to/atomic/v0.22.0 node my-app.mjs
+ATOMIC_RUNTIME_DIR=/absolute/path/to/matching-atomic-release node my-app.mjs
 ```
 
 Discovery reads files only: it never executes the CLI, invokes Cargo, downloads
@@ -72,22 +72,41 @@ run on the first Atomic operation. Discovery failures are not cached.
 
 ### Validation and compatibility
 
-This consumer is generated from the published **Atomic v0.22.0** native runtime
-(producer revision `61d8040ed25508ca00b778ae01d7c32499f1cab3`). Use the complete
-matching release, not an arbitrary development build or a CLI-only installation.
+The SCM baseline is **Atomic 0.22.0**. Reviews have an upcoming public minimum
+of **Atomic 0.23.0**, and require the complete compatible eight-method native
+ReviewService: generation, rendering, source preparation, pinned open/get,
+approval, inspection and legacy cleanup. A development **0.22.1** artifact can
+provide that capability, but a version label alone never authorizes a method.
+Missing, partial, streaming or incompatible review contracts fail locally with
+`ATOMIC_FEATURE_UNSUPPORTED` (`feature: 'reviews'`, `minimumVersion: '0.23.0'`,
+and `installedVersion` when known), without disabling compatible SCM operations.
+`AtomicRepository.requireReviewSupport()` checks this capability without dispatch.
 
 Before loading a distributed runtime, nodeatomic checks its manifest schema,
-release identity fields, OS/CPU/target, Node-API requirement, library filename,
-binary SHA-256, and descriptor fingerprint. It loads the platform suffix directly
-with `process.dlopen` and verifies `call()` / `descriptor()` exports and the actual
-descriptor checksum. The full descriptor **must exactly match** the descriptor
-used to generate this nodeatomic build. Even an additive schema change currently
-requires regenerating/updating the consumer; OS/CPU matching alone is not enough.
-The JSON metadata and checksums are not signatures or independent signer trust.
+release identity fields, OS/CPU/target, Node-API requirement, library filename and
+binary SHA-256. It loads the platform suffix directly with `process.dlopen`,
+checks `call()` / `descriptor()` exports and verifies the actual full descriptor
+checksum against the **selected runtime's manifest**. These integrity checks
+remain mandatory; checksums are not signatures or independent signer trust.
+
+Consumer compatibility is checked per unary method against generated canonical
+fingerprints of its request/response dependency closure, including oneofs, maps,
+enums, defaults and raw custom options plus their declaration contracts. Unrelated
+RPC additions or changes do not invalidate unchanged SCM calls. Unknown,
+streaming and incompatible methods are rejected before native dispatch. The
+low-level loader still offers `expectedDescriptorSha256` for explicit exact-
+descriptor opt-in; normal calls do not require whole-consumer fingerprint equality.
+
+One audited alternate supports published 0.22.0 `InsertChanges`: only missing
+optional response fields 13 (`review_decision`) and 14 (`review_approval`) are
+allowed. Requests, fences, retained fields and options must remain identical.
+Code generation projects the current method and compares it to the committed
+baseline fingerprint; this is not a general allowance for optional omissions.
 
 Explicit development artifacts may lack a manifest, but still must load on this
-host, expose the Node API, and match the generated descriptor at runtime. If an
-adjacent manifest exists, the override cannot bypass its checks.
+host, expose the Node API and satisfy the method compatibility checks. An adjacent
+manifest cannot be bypassed by an override. No CLI fallback, automatic install,
+automatic retry or semver-only compatibility decision is used.
 
 Importing nodeatomic or using its protobuf codecs does not load native code. The
 first Atomic operation loads and validates the library; successful loads are
@@ -108,20 +127,26 @@ installations are not sufficient.
 checkout, or builds native code.** Its inputs are a compiled addon and its own
 JavaScript dependencies. The projects need not be siblings.
 
-To regenerate against the released contract, extract the complete
-[Atomic v0.22.0 archive](https://github.com/atomicdotdev/atomic/releases/tag/v0.22.0)
-for the build host, verify its published checksum, then run:
+To regenerate, supply one current producer artifact exposing the complete
+ReviewService. Extract its complete archive for the build host and verify its
+published checksum, or supply an explicitly built development artifact:
 
 ```sh
 npm ci
-ATOMIC_RUNTIME_DIR=/absolute/path/to/atomic/v0.22.0 npm run build
-ATOMIC_RUNTIME_DIR=/absolute/path/to/atomic/v0.22.0 \
-  ATOMIC_BIN=/absolute/path/to/atomic/v0.22.0/atomic npm test
+ATOMIC_RUNTIME_DIR=/absolute/path/to/current-atomic-runtime npm run build
+ATOMIC_RUNTIME_DIR=/absolute/path/to/current-atomic-runtime \
+  ATOMIC_BIN=/absolute/path/to/current-atomic-runtime/atomic npm test
 ```
 
-The generator reads the installed library's embedded descriptor and regenerates
-both codecs/types and the compatibility fingerprint. Never update the fingerprint
-alone to bypass a contract mismatch.
+Every normal build needs only that selected current producer, not a second
+baseline native installation. The independently audited 0.22.0 reference is
+committed as hashes. The generator reads the selected library's embedded
+descriptor and regenerates codecs/types, per-method contracts and the guarded
+insertion alternate together. Never change a hash alone to bypass a mismatch.
+
+Review message generation validates all eight supported ReviewService methods,
+then imports their complete message/enum dependency closure from that descriptor.
+There is no vendored review schema or separate handwritten review AST.
 
 For an explicitly supplied development addon instead:
 
@@ -146,13 +171,15 @@ and be built with libatomic's `node` feature. On macOS it can be the unrenamed
 `liblibatomic.dylib`; on Linux `liblibatomic.so`; on Windows `libatomic.dll`.
 Changing its extension to `.node` doesn't change the binary's contents.
 
-`npm run build` uses the shared loader, generates protobuf codecs/types and a full
-descriptor fingerprint, then compiles TypeScript. The build-only helper can use
+`npm run build` uses the shared loader, generates protobuf codecs/types, full
+descriptor provenance and per-method compatibility contracts, then compiles
+TypeScript. Source matcher tests import `ts/runtime/*.mjs` directly and require
+neither generated artifacts nor native code generation. The build-only helper can use
 `native/libatomic.node` if it was explicitly copied by `install:addon` and no
 runtime/CLI override is configured. Public runtime calls do not use this fallback.
 Set `ATOMIC_RUNTIME_DIR` or `LIBATOMIC_ADDON` during build to select a specific
 producer explicitly. The addon must include the basic
-mutation/query/view protobuf contract and the corresponding LocalService dispatch;
+mutation/query/view protobuf contract, the **complete ReviewService**, and corresponding LocalService dispatch;
 an older addon cannot serve these methods. A missing addon fails with installation
 instructions rather than attempting a source build. An incompatible addon fails
 while loading. `LIBATOMIC_ADDON` now selects an explicit artifact for runtime and
@@ -184,6 +211,9 @@ Node/Electron host testing remain production release gates.
 
 ## CI boundary
 
+For paired producer/VSIX rollout, automatic installed-runtime discovery, and
+local-versus-published release validation, see [Runtime rollout](docs/runtime-rollout.md).
+
 Atomic CI owns compiling/testing the addon. Consumer CI supplies a specific
 already-built artifact or complete runtime directory, runs `npm ci`, and builds
 with `LIBATOMIC_ADDON` or `ATOMIC_RUNTIME_DIR` set. An explicit `install:addon`
@@ -194,7 +224,7 @@ producer. Runtime manifest/hash checks validate that supplied installation, not
 the authenticity of a download. For tests:
 
 ```sh
-npm run test:runtime # resolver/build-tool unit tests; no native library required
+npm run test:unit # source runtime/build/review-contract/compatibility tests; no native codegen
 ATOMIC_RUNTIME_DIR=/absolute/path/to/atomic-install npm test
 ```
 
@@ -347,6 +377,242 @@ responses follow the generated protobuf contract: hashes are bytes, counters
 may be `Long` values, and missing optional fields may be null. No command
 spawns the CLI or connects to a daemon.
 
+### Recorded-source review generation (read-only)
+
+```ts
+import { openRepository, type GenerateReviewOptions, type GenerateReviewResponse } from 'nodeatomic';
+
+const repo = await openRepository('/absolute/path/to/repository');
+const options: GenerateReviewOptions = { fromView: 'candidate', toView: 'dev' };
+const response: GenerateReviewResponse = await repo.generateReview(options);
+if (!response.report || response.report.schema !== 'atomic.review.report.v1') {
+  throw new Error('Missing or unsupported review report');
+}
+// Parsing is optional and caller-owned; keep the original envelope for transport.
+const report = JSON.parse(Buffer.from(response.report.payload!).toString('utf8'));
+console.log(report.selection);
+```
+
+`repo.generateReview(options = {})` calls `/atomic.ReviewService/GenerateReview`
+through the in-process native boundary. `GenerateReviewOptions` is generated
+request properties without `repository`; even untyped callers cannot redirect
+the repository instance through options. No subprocess, daemon or network fallback
+is used. This requires a separately built Node-enabled producer with the new
+review service; the retired `/atomic.TriageService/GenerateTriageReview` is not used.
+
+Canonical selectors are **mutually exclusive**: `turn` (`SESSION:TURN`), `intent`
+(canonical UID/human reference), `change` (full Base32 hash or unambiguous prefix),
+`view` (recorded snapshot), or the required `fromView`/`toView` pair (source to
+destination/base). Native code validates selection semantics, including which
+options can be combined. `sessionId` is explicit invocation context, never inferred
+from `ATOMIC_SESSION_ID`, cwd, or a latest-active-session lookup. With omitted
+selectors, the native resolver owns default selection using the supplied context
+or its recorded-work defaults. Unknown explicit sessions fail rather than silently
+selecting different work.
+
+Optional `findings` (at most **1 MiB**) and `riskProfile` (at most **64 KiB**) are
+caller-owned UTF-8 JSON **bytes**, supplied as `Uint8Array` or Buffer—not filenames,
+JSON strings or JS objects. The wrapper preserves them exactly, including whitespace
+and **missing versus present zero-length** bytes. It does not read files, parse or
+normalize these documents, or replace an empty document with absence. Native code
+owns JSON/schema/size validation and returns errors for invalid documents. Malformed
+JS property types reject with `TypeError`; native failures propagate unchanged.
+
+The generated `GenerateReviewResponse` contains an optional `report: VersionedBytes`
+with `schema` and `payload`. The wrapper returns the decoded native response, not
+a handwritten or reserialized report AST. Payload bytes retain all native fields,
+including selection, graph/analysis, source identities, view state and membership
+pins, conformance `current_sources`, and scope inventory hashes. Consumers must
+preserve these verification pins and the schema when transporting a report, reject
+unsupported schemas before interpreting it, and revalidate freshness at export/use;
+generation is **not signing, independent approval, or proof of signer trust**.
+
+Reviews inspect recorded changes/view content, not unsaved or dirty working-copy
+bytes. Generation does not record work, switch views, create sessions, publish or
+approve anything. Native integration tests compare database bytes before and after
+generation and check that dirty source remains untouched. Existing native repository
+open/recovery rules still apply; this is not a repair API.
+
+### Complete source-intent review workflow
+
+All methods below use `AtomicRepository`'s in-process native boundary and return
+their generated protobuf response types. The client owns repository routing,
+including nested render selections; even untyped options cannot redirect it.
+
+| Method | Purpose | Result payload |
+| --- | --- | --- |
+| `generateReview(options?)` | Recorded change/turn/intent/view/pair AST | `report`, `atomic.review.report.v1` |
+| `renderReview({ format, selection?, details? })` | Fresh native text or offline HTML | `content`, `mediaType` |
+| `prepareSourceReview(sourceIntent, options?)` | Read-only original-AC preview; optional `change`/findings bytes | `subject`, `markdown`, `subjectRef`, `reportHash` |
+| `openReview(subject, { meta })` | Store the exact prepared subject as review work | `review`, `atomic.review.open.v1` |
+| `getReview(reviewIntent)` | Stored Markdown/node/evidence and exact approval pins | `detail`, `atomic.review.detail.v1`; `sourceHash`, `subjectRef` |
+| `approveReview(reviewIntent, options)` | Explicit human approval through Rust | `approval`, `atomic.review.approval-result.v1` |
+| `inspectReviews()` | Current/historical signatures and applicability | `inventory`, `atomic.review.inventory.v1` |
+| `cancelReviewJob(jobId, { meta })` | Signed-owned **legacy publisher job** cleanup only | `job`, `atomic.review.legacy-job.v1` |
+
+The corresponding `*Options`/`*Response` types, `ReviewRequestMeta` and
+`ReviewSubjectBytes` are exported from `nodeatomic`. Read operations do not create
+review work. There is no Node workflow engine, JavaScript signing, CLI fallback,
+automatic recording, insertion, push or approval.
+
+```ts
+import { randomUUID } from 'node:crypto';
+import { openRepository, proto, type ApproveReviewOptions } from 'nodeatomic';
+
+const repo = await openRepository('/absolute/path/to/repository');
+const prepared = await repo.prepareSourceReview('PROJECT::author::123');
+if (!prepared.subject || prepared.subject.schema !== 'atomic.review.subject.v1') {
+  throw new Error('Unsupported pinned review subject');
+}
+const opening = { meta: { requestId: randomUUID() } };
+// Forward the original VersionedBytes. Do not JSON.parse/stringify the subject.
+const opened = await repo.openReview(prepared.subject, opening);
+if (!opened.review || opened.review.schema !== 'atomic.review.open.v1') {
+  throw new Error('Unsupported opened-review response');
+}
+// This small result contains the review identity; it is not the authority token.
+const reviewId = JSON.parse(Buffer.from(opened.review.payload!).toString('utf8')).intent;
+const html = await repo.renderReview({
+  format: proto.ReviewOutputFormat.REVIEW_OUTPUT_FORMAT_HTML,
+  selection: { view: 'candidate' },
+});
+// The host owns file saving, browser opening and VS Code webview CSP/navigation.
+
+// Author/sync the existing vault judgment tasks, then show this exact stored
+// revision to the human. Unsaved editor buffers are not stored review evidence.
+const displayed = await repo.getReview(reviewId);
+
+function onExplicitHumanApproval(identity: string) {
+  const approval: ApproveReviewOptions = {
+    meta: { requestId: randomUUID() },
+    confirm: true,
+    identity, // existing local identity NAME, selected explicitly by the human
+    expectedSubject: displayed.subjectRef,
+    expectedReviewSourceHash: displayed.sourceHash,
+    // acceptedFindings: { F2: 'Finding-specific rationale supplied by the human' },
+  };
+  // Retain request before awaiting response, including if the promise rejects.
+  // A lost response can be retried using this exact request, not a new ID.
+  return { request: approval, response: repo.approveReview(reviewId, approval) };
+}
+```
+
+Do not call approval merely because generation succeeded or an identity is
+configured. `confirm` must be literal `true`; identity and both revision pins are
+required. Preserve the pins from the document actually shown to the human. If
+that revision changes, refresh/re-render and obtain consent again rather than
+silently replacing stale pins. Native code verifies completed, evidenced AC
+judgments, original implementation signatures, freshness, finding acceptance and
+filesystem/database leases. A signature authenticates a declaration, not review
+attention, independence, trust or defect-free code.
+
+Every mutation requires caller-owned `meta.requestId`, a canonical lowercase
+UUID v4. Wrappers never generate IDs, add timestamps, retry or normalize input.
+Reuse the same ID and complete request only for an exact retry; changed inputs
+under the same ID fail with `IDEMPOTENCY_MISMATCH`. `response.meta.replayed`
+identifies a retained outcome, not a fresh assertion that current state is still
+approved. Optional `observedAt` is a protobuf Timestamp, not a JS Date.
+
+`subject` is schema-tagged **opaque bytes**; forwarding it through JS numbers can
+corrupt integer evidence above `Number.MAX_SAFE_INTEGER`. The wrapper does not
+parse or reserialize subjects or result payloads. Parse JSON only for display
+with a lossless parser where 64-bit values matter, and retain original envelopes
+for transport. Missing and empty input bytes remain distinct. Malformed JS types
+fail with `TypeError` before native loading; native policy/schema/lease failures
+propagate unchanged. Unknown subject schemas and malformed JSON bytes are native
+admission decisions, not alternative client implementations.
+
+Generation/rendering/preview are not approval. A view review validates included
+intents and their existing signed coverage; it does not create a spanning review
+intent or another approval ceremony. Cancellation is only for a retained legacy
+publisher job: Rust checks signed ownership before retiring its owned credential,
+and it never creates credentials or resumes an agent.
+
+The embedded runtime is a **trusted-local** boundary. Private keys stay in Rust;
+untrusted webviews/plugins must not receive a generic `call` bridge or inferred
+consent. The editor host must authorize its commands. Producer review mutations
+require private in-process context and reject bare network/sandbox calls; codec
+generation alone grants no remote signing authority.
+
+**Producer requirement:** the runtime must also implement the existing
+`/atomic.ProvenanceService/DispatchTurnEvent` embedded route. An earlier local
+v0.22.1 build advertised that method in its descriptor but did not dispatch it.
+The producer repair under `ATOM::continuouslee::185` restores the canonical
+handler and validation; the historical validation record in the rollout document
+reports its native lifecycle results. A matching descriptor proves schema compatibility, not implementation
+coverage. Keep the full native tests enabled—never add a CLI fallback, downgrade
+the review contract or accept those lifecycle failures as a passing gate.
+
+### Turn lifecycle and provenance
+
+```ts
+import { openRepository, type DispatchTurnEventOptions, type TurnEventBody } from 'nodeatomic';
+
+const repo = await openRepository('/absolute/path/to/repository');
+const options: DispatchTurnEventOptions = {
+  agentId: 'opencode', // required registered agent key; never inferred
+  agentDisplayName: 'OpenCode',
+  // agentIdentity: callerResolvedIdentity,
+};
+const event = (eventType: string): TurnEventBody => ({
+  sessionId: 'editor-session-123', eventType,
+  timestamp: { seconds: Math.floor(Date.now() / 1000), nanos: 0 },
+});
+await repo.dispatchTurnEvent(event('session_start'), options);
+await repo.dispatchTurnEvent({ ...event('turn_start'), prompt: 'Implement feature' }, options);
+// Send pre_tool_use/post_tool_use around tools, preserving toolName/toolUseId.
+// Make working-copy edits before turn_end; Atomic orchestrates recording.
+const result = await repo.dispatchTurnEvent(event('turn_end'), options);
+console.log(result.recorded, result.changeHash, result.view, result.files, result.warnings);
+await repo.dispatchTurnEvent(event('session_end'), options);
+```
+
+`dispatchTurnEvent(event, options)` returns the generated `DispatchTurnEventResponse`.
+`DispatchTurnEventOptions` includes every canonical request field except `repository`
+and `event`, with **required `agentId: string`** and optional `agentDisplayName`,
+`agentIdentity`, and `meta`. Identity selection is the caller's responsibility;
+the wrapper does not load identities or invent an agent. Every call uses the
+repository's explicit resolved reference, not process cwd.
+
+Events use generated `TurnEventBody` properties: required non-empty `sessionId`,
+one of `session_start`, `turn_start`, `pre_tool_use`, `post_tool_use`, `turn_end`,
+`session_end`, and a required protobuf `timestamp` (seconds/nanos, not a Date).
+Session IDs (including optional `parentSessionId`) must be path-safe and at most
+255 UTF-8 bytes. Optional `rawJson` is **UTF-8 JSON bytes** (`Uint8Array` or Buffer),
+not a JS object or JSON string. For example, use
+`Buffer.from(JSON.stringify({ tool_input: { file_path: '/work/project/src/main.ts' } }))`.
+Malformed inputs reject with `TypeError` before loading native code. Generated
+timestamp seconds may be numbers or Long values; protobuf range/nanosecond limits
+are enforced without substituting the current time.
+
+This calls `/atomic.ProvenanceService/DispatchTurnEvent` in-process through the
+existing protobuf boundary. It requires a Node-enabled producer with LocalService
+dispatch support; an old runtime fails explicitly, with no CLI or RPC fallback.
+Native errors, warnings, optional hashes/views and recording outcomes are returned
+unchanged. A successful event does not necessarily record a change; always check
+`recorded` and surface `warnings`. Session start can switch to an agent view;
+session end keeps that view selected for review rather than restoring the parent.
+Do not combine this lifecycle with a second independent hook recorder.
+
+Receivers can validate an event **before durable acceptance** using the same
+event-body checks that `dispatchTurnEvent` uses:
+
+```ts
+import { validateTurnEvent, type TurnEventBody } from 'nodeatomic';
+
+function preflight(event: TurnEventBody): void {
+  validateTurnEvent(event); // synchronous; throws TypeError for invalid input
+  // Only after validation should the receiver durably accept this event.
+}
+```
+
+`validateTurnEvent(event: TurnEventBody): void` is a pure, non-mutating preflight:
+it does not load the native runtime, make an RPC/call, or access a repository.
+It validates only the event body, **not authorization, agent registration,
+request options, repository state, or a reservation**. Dispatch still validates
+and executes through the native handler; successful preflight does not guarantee
+successful dispatch or reserve a future lifecycle transition.
+
 ### Use the canonical messages directly
 
 ```ts
@@ -364,7 +630,7 @@ console.log(response.view);
 ```
 
 The local dispatcher supports **ResolveRepository, Status, AddFiles, Record, Log,
-GetChange, ListViews, CreateView, SwitchView, DeleteView, GetVaultEntry,
+GetChange, GenerateReview, DispatchTurnEvent, ListViews, CreateView, SwitchView, DeleteView, GetVaultEntry,
 ListVaultEntries, GetVaultContext, and VerifyAttestation**. Vault mutations,
 attestation creation, and other methods fail explicitly. Message codecs and TypeScript declarations are
 generated from the descriptor embedded in the actual loaded libatomic addon.

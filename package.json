@@ -13,7 +13,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "docs/runtime-rollout.md"
   ],
   "engines": {
     "node": ">=18"
@@ -25,6 +26,7 @@
     "build": "npm run generate:proto && npm run build:ts",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:runtime": "node --test test/runtime.test.mjs test/build.test.mjs",
+    "test:unit": "node --test test/runtime.test.mjs test/build.test.mjs test/review-contract.test.mjs test/runtime-compatibility.test.mjs",
     "status": "node scripts/status.mjs"
   },
   "devDependencies": {

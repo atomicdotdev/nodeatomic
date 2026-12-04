@@ -68,7 +68,7 @@ test('a registered installation is discovered without PATH or environment config
 });
 
 test('a record without runtime_dir is a CLI-only install, not a registration', (t) => {
-  const f = fixture(t);
+  const f = fixture(t, cases.find((spec) => spec.platform === process.platform));
   const env = { XDG_STATE_HOME: writeRecord(join(f.root, 'state'), { schema_version: 1, source: 'official-installer' }), PATH: f.install };
   assert.equal(resolveRuntime({ ...f.options, env }).path, f.path);
 });
