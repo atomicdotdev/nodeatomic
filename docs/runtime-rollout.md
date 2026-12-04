@@ -45,8 +45,9 @@ npm pack --dry-run
 Codecs/types, current full descriptor provenance and canonical method contracts
 are regenerated together from the selected library's embedded descriptor. No
 handwritten production schema or native binary belongs in the consumer package.
-Vendor the built package from committed nodeatomic source without downstream
-runtime patches. Do not change only a compatibility hash to force acceptance.
+The SDK release workflow packs this generated output once; downstream consumers
+can pin the public package without runtime patches. Sherpa's migration from its
+vendored consumer is separate work. Do not change a compatibility hash to force acceptance.
 
 The audited published baseline reference is committed independently of the
 current producer:
@@ -74,7 +75,37 @@ lifecycle, review approval/replay/lease and repository tests enabled; do not
 suppress native failures or substitute mock echoes. Current validation results
 must be recorded separately after the actual selected artifact has been tested.
 
-## Current local source-cutover validation
+## SDK release pipeline
+
+`publish.yml` accepts four reviewed immutable producer inputs: release tag, full
+source revision, checksum-file SHA-256, and full descriptor SHA-256. It records
+them with the SDK revision in `dist/release-provenance.json` and the downloadable
+release artifact. There is intentionally no checked-in invented pin for a
+not-yet-published complete-review runtime.
+
+The workflow authenticates the checksum file and each host archive before
+extraction, then validates manifest identity, binary/descriptor integrity and
+the complete ReviewService. It builds once and tests the same npm tarball in
+fresh consumer installations on Node 18/22 across all three supported native
+platforms. The installed-consumer gate covers SCM, lifecycle, vault, generation,
+pinned review opening/approval, durable replay and failure boundaries. The
+credential-bearing publisher rechecks the independent tarball hash and inventory
+without installing dependencies or rebuilding.
+
+Validation-only is the default. Publication requires an exact SDK version tag
+on reviewed `release` history, explicit `publish=true`, protected GitHub `npm`
+environment approval and npm trusted publishing. Configure required reviewers
+and tag restrictions on that environment before enabling publication. See the
+[release and bootstrap instructions](../README.md#ci-and-npm-releases).
+
+The public macOS ARM64 **0.22.1** archive was checksum-verified and rejected by
+the release downloader because it has no ReviewService. The development producer
+recorded below supports local implementation validation but is not a published
+release input. Record current verification against the exact selected artifacts.
+Hosted packed-SDK gates require the actual published producer; neither this
+result nor ordinary source CI certifies cross-platform native or Electron support.
+
+## Earlier local source-cutover validation
 
 On macOS ARM64 with Node v24.14.1, the canonical source cutover passed:
 

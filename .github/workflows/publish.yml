@@ -1,0 +1,148 @@
+name: Publish SDK
+
+# Explicit runtime pins are required even for validation-only runs. No native
+# source checkout, mutable latest input, automatic tag publish or npm token.
+on:
+  workflow_dispatch:
+    inputs:
+      runtime_tag:
+        description: 'Atomic release tag containing the complete ReviewService (vX.Y.Z or prerelease)'
+        type: string
+        required: true
+      runtime_revision:
+        description: 'Full Atomic source commit from its runtime manifests'
+        type: string
+        required: true
+      checksums_sha256:
+        description: 'Reviewed SHA-256 of the release checksums-sha256.txt file'
+        type: string
+        required: true
+      descriptor_sha256:
+        description: 'Reviewed full protobuf descriptor SHA-256 from the runtime manifests'
+        type: string
+        required: true
+      publish:
+        description: 'Publish after all gates pass (requires matching SDK version tag and npm environment approval)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-sdk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build immutable SDK package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      version: ${{ steps.plan.outputs.version }}
+      revision: ${{ steps.plan.outputs.revision }}
+      dist_tag: ${{ steps.plan.outputs.dist_tag }}
+    env:
+      RUNTIME_TAG: ${{ inputs.runtime_tag }}
+      RUNTIME_REVISION: ${{ inputs.runtime_revision }}
+      RUNTIME_CHECKSUMS_SHA256: ${{ inputs.checksums_sha256 }}
+      RUNTIME_DESCRIPTOR_SHA256: ${{ inputs.descriptor_sha256 }}
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - name: Validate pins and SDK publication identity
+        id: plan
+        shell: bash
+        run: |
+          export SDK_REVISION="$(git rev-parse HEAD)"
+          node scripts/release-plan.mjs
+      - run: npm run test:unit
+      - name: Verify and extract pinned build runtime
+        run: node scripts/release-runtime.mjs --lock runtime-lock.json --output "${{ runner.temp }}/atomic-runtime"
+      - name: Generate codecs and build JavaScript once
+        run: npm run build
+      - run: npm audit --omit=dev --audit-level=low
+      - name: Pack exact release artifact
+        id: pack
+        env:
+          SDK_REVISION: ${{ steps.plan.outputs.revision }}
+        run: |
+          node scripts/release-package.mjs pack --output release-artifacts --runtime-lock runtime-lock.json --revision "$SDK_REVISION"
+          cp runtime-lock.json release-artifacts/runtime-lock.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nodeatomic-release
+          path: release-artifacts/
+          if-no-files-found: error
+          retention-days: 14
+
+  native:
+    name: Installed SDK (${{ matrix.os }}, Node ${{ matrix.node }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+        node: [18, 22]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: nodeatomic-release
+          path: release-artifacts
+      - name: Verify and extract this host runtime
+        run: node scripts/release-runtime.mjs --lock release-artifacts/runtime-lock.json --output "${{ runner.temp }}/atomic-runtime"
+      - name: Exercise exact installed package, declarations and native lifecycle
+        env:
+          PACKAGE_SHA256: ${{ needs.build.outputs.sha256 }}
+        shell: bash
+        run: node scripts/release-package.mjs test --artifact release-artifacts --sha256 "$PACKAGE_SHA256"
+
+  publish:
+    name: Publish tested tarball with npm OIDC
+    if: ${{ inputs.publish }}
+    needs: [build, native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.build.outputs.revision }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org/
+      - uses: actions/download-artifact@v4
+        with:
+          name: nodeatomic-release
+          path: release-artifacts
+      - name: Reverify exact tested tarball (no install or rebuild)
+        env:
+          PACKAGE_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: node scripts/release-package.mjs verify --artifact release-artifacts --sha256 "$PACKAGE_SHA256"
+      - name: Publish with provenance
+        env:
+          DIST_TAG: ${{ needs.build.outputs.dist_tag }}
+        run: npm publish ./release-artifacts/nodeatomic.tgz --ignore-scripts --access public --provenance --tag "$DIST_TAG"
