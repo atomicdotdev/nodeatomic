@@ -794,6 +794,6 @@ They configure an unusable daemon endpoint to ensure no service is needed; the
 query itself never executes the CLI. Build-boundary tests run with an empty PATH
 to prove that artifact installation/missing-addon errors don't need a toolchain.
 
-The public package is `@atomicdotdev/nodeatomic`, under MIT OR Apache-2.0; both
-license texts ship with the JavaScript/types/codecs. Runtime release distribution,
+The public package is `@atomicdotdev/nodeatomic`, under Apache-2.0, matching Atomic.
+The Apache license ships in `LICENSE` with the JavaScript/types/codecs. Runtime release distribution,
 Electron validation and extension publication remain separate responsibilities.

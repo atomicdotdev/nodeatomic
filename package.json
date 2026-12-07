@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "description": "In-process TypeScript bindings to Atomic's service layer",
-  "license": "MIT OR Apache-2.0",
+  "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/atomicdotdev/nodeatomic.git"
@@ -24,8 +24,7 @@
     "dist",
     "README.md",
     "docs/runtime-rollout.md",
-    "LICENSE-MIT",
-    "LICENSE-APACHE"
+    "LICENSE"
   ],
   "engines": {
     "node": ">=18"

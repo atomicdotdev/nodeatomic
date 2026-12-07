@@ -18,7 +18,7 @@ const prerelease = '(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)';
 const semverPattern = new RegExp(`^${numeric}\\.${numeric}\\.${numeric}(?:-${prerelease}(?:\\.${prerelease})*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?![\\s\\S])`);
 const maximumArchiveBytes = 64 * 1024 * 1024;
 const publicFiles = [
-  'package.json', 'README.md', 'LICENSE-MIT', 'LICENSE-APACHE', 'docs/runtime-rollout.md',
+  'package.json', 'README.md', 'LICENSE', 'docs/runtime-rollout.md',
   ...['index', 'native', 'repository', 'knowledge'].flatMap((name) => [`dist/${name}.js`, `dist/${name}.d.ts`]),
   'dist/generated/proto.cjs', 'dist/generated/proto.d.cts',
   'dist/generated/runtime-contract.js', 'dist/generated/runtime-contract.d.ts',
@@ -58,7 +58,7 @@ function validatePackage(metadata, provenance) {
   assert.equal(metadata.version, provenance.sdk.version, 'npm version does not match provenance');
   assert.equal(metadata.type, 'module', 'Public package must be ESM');
   assert.notEqual(metadata.private, true, 'Public package cannot be private');
-  assert.equal(metadata.license, 'MIT OR Apache-2.0', 'Dual license declaration is required');
+  assert.equal(metadata.license, 'Apache-2.0', 'Apache-2.0 license declaration is required');
   assert.equal(metadata.exports?.['.']?.import, './dist/index.js', 'Missing public JavaScript export');
   assert.equal(metadata.exports?.['.']?.types, './dist/index.d.ts', 'Missing public declaration export');
   assert.ok(!metadata.bin && !metadata.gypfile && !metadata.bundledDependencies && !metadata.bundleDependencies,
@@ -144,8 +144,7 @@ function inspectPackage(bytes) {
   const provenance = parseJSON(files.get('dist/release-provenance.json'), 'embedded provenance');
   validateProvenance(provenance);
   validatePackage(parseJSON(files.get('package.json'), 'package.json'), provenance);
-  assert.match(files.get('LICENSE-MIT').toString('utf8'), /Permission is hereby granted, free of charge/);
-  assert.match(files.get('LICENSE-APACHE').toString('utf8'), /Apache License[\s\S]*Version 2\.0/);
+  assert.match(files.get('LICENSE').toString('utf8'), /Apache License[\s\S]*Version 2\.0/);
   return provenance;
 }
 export async function verifyArtifact(directory, expectedSha256) {

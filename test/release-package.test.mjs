@@ -15,14 +15,13 @@ const provenance = () => ({
   runtime: runtime(),
 });
 const metadata = () => ({
-  name: '@atomicdotdev/nodeatomic', version: '0.1.0', type: 'module', license: 'MIT OR Apache-2.0',
+  name: '@atomicdotdev/nodeatomic', version: '0.1.0', type: 'module', license: 'Apache-2.0',
   exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } },
 });
 function inventory() {
   const files = new Map([
     ['package.json', JSON.stringify(metadata())], ['README.md', '# Installed SDK\n'],
-    ['LICENSE-MIT', 'Permission is hereby granted, free of charge'],
-    ['LICENSE-APACHE', 'Apache License\nVersion 2.0'],
+    ['LICENSE', 'Apache License\nVersion 2.0'],
     ['docs/runtime-rollout.md', 'The native runtime is installed separately.'],
     ['dist/release-provenance.json', JSON.stringify(provenance())],
   ]);
@@ -110,6 +109,7 @@ test('external provenance cannot silently change pinned source or runtime identi
 test('package identity, version and lifecycle-install hooks are checked inside the actual tarball', async (t) => {
   for (const change of [
     { name: 'nodeatomic' }, { version: '9.9.9' }, { private: true },
+    { license: 'MIT' }, { license: 'MIT OR Apache-2.0' }, { license: undefined },
     { exports: { '.': { import: './dist/index.js' } } },
     { bin: { atomic: './dist/index.js' } }, { gypfile: true },
     { scripts: { preinstall: 'node malicious.js' } }, { scripts: { install: '' } },
@@ -149,14 +149,14 @@ test('native artifacts, runtime metadata, credentials and source/test trees cann
   assert.throws(() => inspectTarball(archive(binary)), /binary package file/);
 });
 
-test('all compiled public declarations/codecs/runtime matcher and both license texts are mandatory', async (t) => {
+test('all compiled public declarations/codecs/runtime matcher and the Apache license are mandatory', async (t) => {
   for (const path of inventory().keys()) {
     const files = inventory();
     files.delete(path);
     assert.throws(() => inspectTarball(archive(files)), /Missing public package file/);
   }
   const files = inventory();
-  files.set('LICENSE-APACHE', 'Not an Apache license');
+  files.set('LICENSE', 'Not an Apache license');
   const { directory, hash } = await artifact(t, files);
   await assert.rejects(verifyArtifact(directory, hash));
 });
