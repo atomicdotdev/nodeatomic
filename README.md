@@ -247,9 +247,11 @@ It needs neither generated codecs nor a native installation.
    does not rebuild. Stable SDK versions use `latest`; prereleases use `next`.
 
 Leave `publish=false` to retain the verified `nodeatomic-release` artifact without
-publishing. Review and commit the intended SDK version before tagging; npm versions
-are independent of Atomic versions. Discovered runtime pins are retained in
-`runtime-lock.json`, the artifact and `dist/release-provenance.json`.
+publishing. Prepare each SDK version in a PR updating both `package.json` and
+`package-lock.json`; merge it into `release` before creating the matching
+`v<package.version>` tag. SDK versions are independent of Atomic versions.
+Discovered runtime pins are retained in `runtime-lock.json`, the artifact and
+`dist/release-provenance.json`.
 
 ### One-time publisher setup
 
