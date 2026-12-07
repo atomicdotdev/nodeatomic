@@ -1,4 +1,4 @@
-# nodeatomic
+# @atomicdotdev/nodeatomic
 
 A TypeScript/JavaScript package that dynamically loads **Atomic's installed
 Node-enabled libatomic**, selected by the Node/Electron host's OS and CPU.
@@ -9,6 +9,16 @@ No atomicd, RPC connection, or service process is required.
 Repository operations use the in-process native protobuf boundary only: no CLI
 subprocess, JavaScript signing/private keys, daemon fallback, or alternate network
 client. Native sync resolves trusted-local identities and authorization internally.
+
+Install the published JavaScript SDK with an exact version and lockfile:
+
+```sh
+npm install --save-exact @atomicdotdev/nodeatomic
+```
+
+Installation does not download or build Atomic. Keep the complete native runtime
+installed separately on the Node/Electron host. Package publication is gated by
+the release workflow below; this source change is not itself an npm release.
 
 ## Load an installed Atomic runtime
 
@@ -63,7 +73,7 @@ tries a different installation or a package-bundled binary. Missing installation
 report how to install Atomic or configure `ATOMIC_RUNTIME_DIR`. Errors expose a
 stable `code` through the exported `AtomicRuntimeError` class.
 
-Use `resolveRuntime()` from `nodeatomic` to check installation discovery before
+Use `resolveRuntime()` from `@atomicdotdev/nodeatomic` to check installation discovery before
 opening a repository, including in a Git-only workspace. It returns the selected
 library path and optional manifest, or throws an `AtomicRuntimeError`. It reads
 installation metadata only; it does not load native code, execute the CLI, or
@@ -72,8 +82,8 @@ run on the first Atomic operation. Discovery failures are not cached.
 
 ### Validation and compatibility
 
-The SCM baseline is **Atomic 0.22.0**. Reviews have an upcoming public minimum
-of **Atomic 0.23.0**, and require the complete compatible eight-method native
+The SCM baseline is **Atomic 0.22.0**. The public review minimum is
+**Atomic 0.23.0**, with the complete compatible eight-method native
 ReviewService: generation, rendering, source preparation, pinned open/get,
 approval, inspection and legacy cleanup. A development **0.22.1** artifact can
 provide that capability, but a version label alone never authorizes a method.
@@ -209,32 +219,66 @@ An optimized producer build uses Cargo's `--release`. Atomic owns native platfor
 distribution; release hardening (including panic behavior) and actual
 Node/Electron host testing remain production release gates.
 
-## CI boundary
+## CI and npm releases
 
-For paired producer/VSIX rollout, automatic installed-runtime discovery, and
-local-versus-published release validation, see [Runtime rollout](docs/runtime-rollout.md).
+Normal PR CI runs source contract/release-boundary tests on Node 18/22 across
+Linux, macOS and Windows, plus workflow linting and the production dependency audit.
+It needs neither generated codecs nor a native installation.
 
-Atomic CI owns compiling/testing the addon. Consumer CI supplies a specific
-already-built artifact or complete runtime directory, runs `npm ci`, and builds
-with `LIBATOMIC_ADDON` or `ATOMIC_RUNTIME_DIR` set. An explicit `install:addon`
-step is optional for local code generation only.
-No Rust toolchain or Atomic source checkout is needed for the consumer build.
-Artifact publishing/downloading is not implemented here; CI must supply a pinned
-producer. Runtime manifest/hash checks validate that supplied installation, not
-the authenticity of a download. For tests:
+`.github/workflows/publish.yml` is an explicit, validation-first release workflow:
 
-```sh
-npm run test:unit # source runtime/build/review-contract/compatibility tests; no native codegen
-ATOMIC_RUNTIME_DIR=/absolute/path/to/atomic-install npm test
-```
+1. Leave `runtime_tag` blank to resolve the latest stable Atomic release once,
+   or supply an exact published tag (including a prerelease). Discover its actual
+   tag commit and release-asset SHA-256 digests through GitHub's API; no manual
+   revision/checksum/descriptor inputs, source checkout or Rust build are needed.
+2. Authenticate the checksum file and host archive, safely extract the matching
+   CLI/library/manifest, derive the descriptor pin and save `runtime-lock.json`.
+   Enforce platform, version/revision, binary/descriptor integrity and all eight
+   ReviewService methods. Downstream jobs use only that saved lock, not latest.
+3. Generate/build once, audit dependencies, and pack `@atomicdotdev/nodeatomic`.
+   The tarball embeds SDK source/runtime provenance; the workflow records its
+   independent SHA-256. Native binaries, credentials and source trees cannot ship.
+4. Install that same tarball outside the checkout on macOS ARM64, Linux x64 glibc
+   and Windows x64, each on Node 18/22. Validate public imports/declarations,
+   missing-runtime errors, SCM, lifecycle provenance and native review approval/replay.
+5. Only if `publish=true`, a matching `v<package.version>` tag on reviewed `release`
+   history and the protected `npm` environment allow OIDC publication of those
+   exact tested bytes. The publishing job installs no project dependencies and
+   does not rebuild. Stable SDK versions use `latest`; prereleases use `next`.
 
-The full suite also needs the Atomic CLI on PATH (or an absolute `ATOMIC_BIN`)
-to create temporary fixtures. Repository operations under test remain in-process.
+Leave `publish=false` to retain the verified `nodeatomic-release` artifact without
+publishing. Review and commit the intended SDK version before tagging; npm versions
+are independent of Atomic versions. Discovered runtime pins are retained in
+`runtime-lock.json`, the artifact and `dist/release-provenance.json`.
+
+### One-time publisher setup
+
+- Use a published complete-review Atomic runtime. Discovery defaults to latest
+  stable and fails rather than falling back if required capabilities are absent.
+  The authenticated [v0.23.0 snapshot](docs/runtime-rollout.md#published-v0230-producer)
+  records known-good pins; published 0.22.1 lacks ReviewService and cannot build this SDK.
+- Confirm npm publishing rights to the `atomicdotdev` scope. Bootstrap the first
+  package with the fully validated CI tarball using a maintainer account/2FA:
+  `npm publish ./nodeatomic.tgz --ignore-scripts --access public --tag latest`
+  (use `next` for a prerelease). Never rebuild a downloaded release artifact.
+- Configure GitHub environment `npm` with required reviewers and deployment
+  restricted to `v*` tags. Merely naming an environment does not protect it.
+- Configure the package [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/):
+  owner `atomicdotdev`, repository `nodeatomic`, workflow `publish.yml`, environment
+  `npm`, with direct `npm publish` allowed. No long-lived `NPM_TOKEN` is used.
+  Configure it near the first OIDC run: an unused configuration expires in two days.
+- Then dispatch Publish SDK on the matching SDK tag with `publish=true`, optionally
+  selecting `runtime_tag`. All platform gates rerun before publication. The bootstrap version
+  cannot be published twice; bump the SDK version for its first subsequent OIDC release.
+
+For runtime compatibility and historical local evidence, see
+[Runtime rollout](docs/runtime-rollout.md). SDK publication does not migrate Sherpa
+off vendoring, publish a VSIX, or certify Electron support; those are separate gates.
 
 ## API
 
 ```ts
-import { status } from 'nodeatomic';
+import { status } from '@atomicdotdev/nodeatomic';
 
 const result = await status('/absolute/path/to/repository');
 console.log(result.view);
@@ -253,7 +297,7 @@ optional values are `undefined` and omitted by `JSON.stringify`.
 ### Repository operations (in-process)
 
 ```ts
-import { openRepository } from 'nodeatomic';
+import { openRepository } from '@atomicdotdev/nodeatomic';
 
 const repo = await openRepository('/absolute/path/to/repository');
 await repo.add(['src/main.ts']);
@@ -380,7 +424,7 @@ spawns the CLI or connects to a daemon.
 ### Recorded-source review generation (read-only)
 
 ```ts
-import { openRepository, type GenerateReviewOptions, type GenerateReviewResponse } from 'nodeatomic';
+import { openRepository, type GenerateReviewOptions, type GenerateReviewResponse } from '@atomicdotdev/nodeatomic';
 
 const repo = await openRepository('/absolute/path/to/repository');
 const options: GenerateReviewOptions = { fromView: 'candidate', toView: 'dev' };
@@ -451,13 +495,13 @@ including nested render selections; even untyped options cannot redirect it.
 | `cancelReviewJob(jobId, { meta })` | Signed-owned **legacy publisher job** cleanup only | `job`, `atomic.review.legacy-job.v1` |
 
 The corresponding `*Options`/`*Response` types, `ReviewRequestMeta` and
-`ReviewSubjectBytes` are exported from `nodeatomic`. Read operations do not create
+`ReviewSubjectBytes` are exported from `@atomicdotdev/nodeatomic`. Read operations do not create
 review work. There is no Node workflow engine, JavaScript signing, CLI fallback,
 automatic recording, insertion, push or approval.
 
 ```ts
 import { randomUUID } from 'node:crypto';
-import { openRepository, proto, type ApproveReviewOptions } from 'nodeatomic';
+import { openRepository, proto, type ApproveReviewOptions } from '@atomicdotdev/nodeatomic';
 
 const repo = await openRepository('/absolute/path/to/repository');
 const prepared = await repo.prepareSourceReview('PROJECT::author::123');
@@ -546,7 +590,7 @@ the review contract or accept those lifecycle failures as a passing gate.
 ### Turn lifecycle and provenance
 
 ```ts
-import { openRepository, type DispatchTurnEventOptions, type TurnEventBody } from 'nodeatomic';
+import { openRepository, type DispatchTurnEventOptions, type TurnEventBody } from '@atomicdotdev/nodeatomic';
 
 const repo = await openRepository('/absolute/path/to/repository');
 const options: DispatchTurnEventOptions = {
@@ -598,7 +642,7 @@ Receivers can validate an event **before durable acceptance** using the same
 event-body checks that `dispatchTurnEvent` uses:
 
 ```ts
-import { validateTurnEvent, type TurnEventBody } from 'nodeatomic';
+import { validateTurnEvent, type TurnEventBody } from '@atomicdotdev/nodeatomic';
 
 function preflight(event: TurnEventBody): void {
   validateTurnEvent(event); // synchronous; throws TypeError for invalid input
@@ -616,7 +660,7 @@ successful dispatch or reserve a future lifecycle transition.
 ### Use the canonical messages directly
 
 ```ts
-import { call, proto } from 'nodeatomic';
+import { call, proto } from '@atomicdotdev/nodeatomic';
 
 const resolved = proto.ResolveRepositoryResponse.decode(await call(
   '/atomic.DaemonService/ResolveRepository',
@@ -644,7 +688,7 @@ The protobuf definitions do not require an RPC transport.
 ## Read-only vault API
 
 ```ts
-import { openRepository } from 'nodeatomic';
+import { openRepository } from '@atomicdotdev/nodeatomic';
 
 const repo = await openRepository('/path/to/repository');
 const intents = await repo.vault.listIntents();
@@ -750,5 +794,6 @@ They configure an unusable daemon endpoint to ensure no service is needed; the
 query itself never executes the CLI. Build-boundary tests run with an empty PATH
 to prove that artifact installation/missing-addon errors don't need a toolchain.
 
-The npm package is private. Crate publication, npm publication, prebuilt platform
-packages, other methods, and stable error codes are not implemented here.
+The public package is `@atomicdotdev/nodeatomic`, under Apache-2.0, matching Atomic.
+The Apache license ships in `LICENSE` with the JavaScript/types/codecs. Runtime release distribution,
+Electron validation and extension publication remain separate responsibilities.

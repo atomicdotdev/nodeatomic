@@ -1,10 +1,19 @@
 {
-  "name": "nodeatomic",
+  "name": "@atomicdotdev/nodeatomic",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "description": "In-process TypeScript bindings to Atomic's service layer",
-  "license": "MIT OR Apache-2.0",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/atomicdotdev/nodeatomic.git"
+  },
+  "homepage": "https://github.com/atomicdotdev/nodeatomic#readme",
+  "bugs": "https://github.com/atomicdotdev/nodeatomic/issues",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -14,7 +23,8 @@
   "files": [
     "dist",
     "README.md",
-    "docs/runtime-rollout.md"
+    "docs/runtime-rollout.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=18"
@@ -26,7 +36,9 @@
     "build": "npm run generate:proto && npm run build:ts",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:runtime": "node --test test/runtime.test.mjs test/build.test.mjs",
-    "test:unit": "node --test test/runtime.test.mjs test/build.test.mjs test/review-contract.test.mjs test/runtime-compatibility.test.mjs",
+    "test:unit": "node --test test/runtime.test.mjs test/build.test.mjs test/review-contract.test.mjs test/runtime-compatibility.test.mjs test/release-runtime.test.mjs test/release-discovery.test.mjs test/release-package.test.mjs test/release-plan.test.mjs",
+    "release:runtime": "node scripts/release-runtime.mjs",
+    "release:package": "node scripts/release-package.mjs",
     "status": "node scripts/status.mjs"
   },
   "devDependencies": {
