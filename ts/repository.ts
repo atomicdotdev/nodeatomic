@@ -65,6 +65,8 @@ export type CreateViewOptions = Omit<Contract.CreateViewRequest.$Properties, 're
 export type SwitchViewOptions = Omit<Contract.SwitchViewRequest.$Properties, 'repository' | 'view'>;
 export type DeleteViewOptions = Omit<Contract.DeleteViewRequest.$Properties, 'repository' | 'view'>;
 export type PushOptions = Omit<Contract.PushChangesRequest.$Properties, 'repository' | 'authHeaders' | 'remoteUrl'>;
+export type PreviewSyncIdentityOptions = Pick<Contract.PreviewSyncIdentityRequest.$Properties, 'remote' | 'identity' | 'interactiveUser'>;
+export type PreviewSyncIdentityResponse = Contract.PreviewSyncIdentityResponse;
 export type PullOptions = Omit<Contract.PullChangesRequest.$Properties, 'repository' | 'authHeaders' | 'remoteUrl'>;
 export type AddRemoteOptions = Pick<Contract.ManageRemotesRequest.$Properties, 'setDefault'>;
 export type InsertViewOptions = Pick<Contract.InsertChangesRequest.$Properties,
@@ -357,6 +359,14 @@ export class AtomicRepository {
     const response = proto.PreviewMutationResponse.decode(await call('/atomic.RepositoryQueryService/PreviewRestore',
       proto.PreviewRestoreRequest.encode({ repository: this.reference, paths: [path], contentPath: path }).finish()));
     return { content: response.pristineContent ?? undefined, view: response.view ?? undefined };
+  }
+
+  /** Preview native identity selection and local delegation health without
+   * opening signing keys or contacting the server. Not a permission check. */
+  async previewSyncIdentity(options: PreviewSyncIdentityOptions = {}): Promise<PreviewSyncIdentityResponse> {
+    return proto.PreviewSyncIdentityResponse.decode(await call('/atomic.SyncService/PreviewSyncIdentity',
+      proto.PreviewSyncIdentityRequest.encode({ repository: this.reference,
+        remote: options.remote, identity: options.identity, interactiveUser: options.interactiveUser }).finish()));
   }
 
   /** Synchronize through native canonical sync; native code resolves credentials. */

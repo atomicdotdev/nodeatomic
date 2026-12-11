@@ -37,6 +37,7 @@ for (const name of [
   'ListViewsRequest', 'ListViewsResponse', 'CreateViewRequest', 'CreateViewResponse',
   'SwitchViewRequest', 'SwitchViewResponse', 'DeleteViewRequest', 'DeleteViewResponse',
   'PushChangesRequest', 'PushChangesResponse', 'PullChangesRequest', 'PullChangesResponse',
+  'PreviewSyncIdentityRequest', 'PreviewSyncIdentityResponse',
   'ListRemotesRequest', 'ListRemotesResponse', 'ManageRemotesRequest', 'ManageRemotesResponse',
   'InsertChangesRequest', 'InsertChangesResponse',
   'GetVaultEntryRequest', 'GetVaultEntryResponse', 'ListVaultEntriesRequest', 'ListVaultEntriesResponse',

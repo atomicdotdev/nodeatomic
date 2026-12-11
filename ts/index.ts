@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import type { atomic as Contract } from './generated/proto.cjs';
 import { call, proto as atomic } from './native.js';
 
-export { call, proto } from './native.js';
+export { call, proto, requireReviewSupport } from './native.js';
 export { AtomicRuntimeError, resolveRuntime } from './runtime/loader.mjs';
 export { openRepository, AtomicRepository, validateTurnEvent } from './repository.js';
 export { KnowledgeClient } from './knowledge.js';
@@ -17,6 +17,7 @@ export type {
   CancelReviewJobOptions, CancelReviewJobResponse,
   ListViewsOptions, CreateViewOptions, SwitchViewOptions, DeleteViewOptions,
   PushOptions, PullOptions, AddRemoteOptions, InsertViewOptions,
+  PreviewSyncIdentityOptions, PreviewSyncIdentityResponse,
   PushResponse, PullResponse, InsertViewResponse,
   ChangeMetadata, ChangeAIUsage, ChangeTokenUsage, ChangeGraphSummary, ChangeFileSummary,
   ChangeBlastRadius, ChangeImpactFile, ChangeImpactEdge,
