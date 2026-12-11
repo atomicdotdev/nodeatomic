@@ -337,6 +337,12 @@ the real operation rechecks credentials. Missing/expired/revoked identities must
 not be silently replaced. This method requires an updated producer with
 `SyncService/PreviewSyncIdentity`; older runtimes fail explicitly.
 
+`fallbackReason` explains when a default replaced an implicit candidate. For
+interactive selection, `no_server_identity` denotes an ordinary global default;
+`server_identity_missing` and `server_identity_not_user` identify a configuration
+issue that a UI should display. Missing URL-userinfo identities never fall back
+in interactive preview. The result remains advisory, not a server authorization.
+
 Human-facing UIs use `repo.previewSyncIdentity({ remote: 'origin', interactiveUser: true })`.
 This selects the matching server profile's user identity, then the global user
 default, not agent bindings/environment or subdomain inference. The response's
