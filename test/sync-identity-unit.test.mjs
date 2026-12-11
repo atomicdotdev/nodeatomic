@@ -27,10 +27,12 @@ test('identity preview uses canonical codecs, binds repository, strips routing/c
   const client = new AtomicRepository(reference, undefined);
   const options = Object.freeze({ remote: 'origin', identity: 'reviewer', interactiveUser: true, repository: { authority: 'wrong' },
     authHeaders: { Authorization: 'must-not-travel' }, remoteUrl: 'https://wrong.invalid' });
-  const expected = { remoteName: 'origin', identityName: 'reviewer', identityType: 'agent', source: 'explicit',
-    sourceDetail: '', status: 'revoked', expiresAt: '2026-11-18T23:29:00Z', detail: 'Locally revoked.', interactiveUser: true };
+  const expected = { remoteName: 'origin', identityName: 'user', identityType: 'user', source: 'default',
+    sourceDetail: '', status: 'available', detail: 'Available locally.', interactiveUser: true,
+    fallbackReason: 'server_identity_missing' };
   state.response = proto.PreviewSyncIdentityResponse.encode(expected).finish();
   assert.deepEqual(await client.previewSyncIdentity(options), proto.PreviewSyncIdentityResponse.decode(state.response));
+  assert.equal(proto.PreviewSyncIdentityResponse.decode(state.response).fallbackReason, 'server_identity_missing');
   assert.equal(requests[0].method, '/atomic.SyncService/PreviewSyncIdentity');
   const request = proto.PreviewSyncIdentityRequest.decode(requests[0].bytes);
   assert.deepEqual(request.repository, reference);
