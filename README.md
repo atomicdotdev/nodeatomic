@@ -326,6 +326,35 @@ const pulled = await repo.pull({ remote: 'origin', fromView: 'shared', toView: '
 const inserted = await repo.views.insert('feature', 'shared', { dryRun: true });
 ```
 
+`await repo.previewSyncIdentity({ remote: 'origin', identity: undefined })` returns
+the native effective `identityName`, `source`, `sourceDetail`, local `status`,
+optional `expiresAt`, and explanatory `detail`. Omit `identity` for native
+selection; pass an explicit name to preview an override. This is a trusted-local,
+read-only query: no signing keys, JWTs, server requests or credential changes.
+`available` is not a claim of key availability, project scope or server permission.
+After confirmation, pass the returned identity name explicitly to push/pull;
+the real operation rechecks credentials. Missing/expired/revoked identities must
+not be silently replaced. This method requires an updated producer with
+`SyncService/PreviewSyncIdentity`; older runtimes fail explicitly.
+
+Human-facing UIs use `repo.previewSyncIdentity({ remote: 'origin', interactiveUser: true })`.
+This selects the matching server profile's user identity, then the global user
+default, not agent bindings/environment or subdomain inference. The response's
+`interactiveUser` receipt confirms that policy was applied. Explicit names and
+URL userinfo remain intentional selectors. This does not change ordinary
+CLI/agent transport selection, and is not an automatic fallback after a denied
+push. Pass the displayed/edited name explicitly when submitting the operation.
+
+### Local sync-identity test packages
+
+The local sync-identity prerelease uses this checkout's per-method runtime
+compatibility validation. The runtime must provide a compatible
+`SyncService/PreviewSyncIdentity` contract. `repo.requireReviewSupport()` validates
+the complete review lifecycle without issuing an RPC. Unknown or incompatible
+contract methods fail with `ATOMIC_RUNTIME_CONTRACT` after runtime validation.
+These packages are for local testing only; their versions/provenance must not be
+presented as public releases.
+
 `PushOptions` and `PullOptions` expose the canonical protocol controls, including
 `remote`, `fromView`, `toView`, `identity`, `dryRun`, `all`, `insecure`, and
 `timeoutSecs` (default **300 seconds**); push also supports `force`, `views` and
