@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { releasePlan } from '../scripts/release-plan.mjs';
+import { releasePlan, validateVersionBump } from '../scripts/release-plan.mjs';
 
 const input = () => ({ version: '0.1.0', revision: 'a'.repeat(40), repository: 'atomicdotdev/nodeatomic',
   ref: 'refs/tags/v0.1.0', publish: true, runtime: { repository: 'atomicdotdev/atomic', tag: 'v0.23.0',
@@ -29,6 +29,31 @@ test('branch validation is allowed without implicitly authorizing publication', 
 
 test('prereleases never move the latest npm dist-tag', () => {
   assert.equal(releasePlan({ ...input(), version: '0.1.0-rc.1', ref: 'refs/tags/v0.1.0-rc.1' }).distTag, 'next');
+});
+
+test('versioned publication is only allowed from release in the canonical repository', () => {
+  const value = { ...input(), version: '0.2.0-rc.1', baseVersion: '0.1.0', ref: 'refs/heads/release' };
+  assert.equal(releasePlan(value).distTag, 'next');
+  assert.equal(releasePlan({ ...value, version: '0.2.0' }).distTag, 'latest');
+  for (const change of [{ ref: 'refs/heads/feat/release' }, { ref: 'refs/tags/v0.2.0-rc.1' },
+    { repository: 'fork/nodeatomic' }, { publish: false }]) {
+    assert.throws(() => releasePlan({ ...value, ...change }), /requires publish=true on the release branch/);
+  }
+});
+
+test('version bumps require exact, increasing SemVer', () => {
+  const options = { ...input(), ref: 'refs/heads/release' };
+  for (const [current, version] of [['0.1.9', '0.1.10'], ['0.2.0-rc.2', '0.2.0-rc.10'],
+    ['0.2.0-rc.10', '0.2.0'], ['0.2.0-rc', '0.2.0-rc.1'], ['0.2.0-9', '0.2.0-beta-1']]) {
+    assert.doesNotThrow(() => validateVersionBump({ ...options, current, version }));
+  }
+  for (const version of ['v0.2.1', 'patch', '0.2.1+build', '0.2.1-rc.01', '0.2.1\n']) {
+    assert.throws(() => validateVersionBump({ ...options, current: '0.2.0', version }), /canonical SDK/);
+  }
+  for (const [current, version] of [['0.2.0', '0.2.0'], ['0.2.0', '0.2.0-rc.1'],
+    ['0.2.0', '0.1.99'], ['0.2.0-rc.10', '0.2.0-rc.2'], ['0.2.0-rc.1', '0.2.0-rc']]) {
+    assert.throws(() => validateVersionBump({ ...options, current, version }), /must be newer/);
+  }
 });
 
 test('ambiguous release identities and missing runtime pins cannot be planned', () => {

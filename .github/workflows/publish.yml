@@ -1,16 +1,20 @@
 name: Publish SDK
 
 # Resolve the optional Atomic tag (latest stable by default) once per run, then
-# carry its authenticated lock through every gate. No automatic publication.
+# carry its authenticated lock through every gate. Publication is manual only.
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: 'Exact SDK version to bump and publish from release (e.g. 0.2.0); otherwise leave blank'
+        type: string
+        required: false
       runtime_tag:
         description: 'Atomic release tag; leave blank to resolve the latest stable release once'
         type: string
         required: false
       publish:
-        description: 'Publish after all gates pass (requires matching SDK version tag and npm environment approval)'
+        description: 'Publish after all gates pass and the npm environment approves'
         type: boolean
         default: false
 
@@ -18,7 +22,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: publish-sdk-${{ github.ref }}
+  group: publish-sdk
   cancel-in-progress: false
 
 jobs:
@@ -32,6 +36,7 @@ jobs:
       revision: ${{ steps.plan.outputs.revision }}
       dist_tag: ${{ steps.plan.outputs.dist_tag }}
     env:
+      SDK_VERSION: ${{ inputs.version }}
       RUNTIME_TAG: ${{ inputs.runtime_tag }}
       PUBLISH: ${{ inputs.publish }}
     steps:
@@ -42,6 +47,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check source before discovering the runtime
+        if: ${{ inputs.version == '' }}
+        run: node scripts/release-plan.mjs check-source
+      - name: Prepare version-bump commit without pushing
+        if: ${{ inputs.version != '' }}
+        shell: bash
+        run: |
+          node scripts/release-plan.mjs check-bump
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse origin/release)" = "$GITHUB_SHA"
+          BASE_VERSION="$(node -p 'require("./package.json").version')"
+          echo "SDK_BASE_VERSION=$BASE_VERSION" >> "$GITHUB_ENV"
+          npm version "$SDK_VERSION" --no-git-tag-version --ignore-scripts
+          node -e 'const p = require("./package.json"); const l = require("./package-lock.json"); if ([p.version, l.version, l.packages[""].version].some(v => v !== process.env.SDK_VERSION)) throw new Error("Version bump did not update both package files")'
+          git add -- package.json package-lock.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "chore: release nodeatomic $SDK_VERSION"
+          git bundle create "$RUNNER_TEMP/sdk-version.bundle" HEAD "^$GITHUB_SHA"
       - run: npm ci --ignore-scripts
       - run: npm run test:unit
       - name: Discover and verify Atomic release once
@@ -65,6 +87,9 @@ jobs:
         run: |
           node scripts/release-package.mjs pack --output release-artifacts --runtime-lock runtime-lock.json --revision "$SDK_REVISION"
           cp runtime-lock.json release-artifacts/runtime-lock.json
+          if [[ -n "$SDK_VERSION" ]]; then
+            cp "$RUNNER_TEMP/sdk-version.bundle" release-artifacts/sdk-version.bundle
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: nodeatomic-release
@@ -85,7 +110,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.build.outputs.revision }}
+          # The unpushed bump only changes package metadata. Test the exact
+          # tarball using the test harness from the dispatched source commit.
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -111,12 +138,13 @@ jobs:
     timeout-minutes: 10
     environment: npm
     permissions:
-      contents: read
+      contents: write
       id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.build.outputs.revision }}
+          ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -130,6 +158,25 @@ jobs:
         env:
           PACKAGE_SHA256: ${{ needs.build.outputs.sha256 }}
         run: node scripts/release-package.mjs verify --artifact release-artifacts --sha256 "$PACKAGE_SHA256"
+      - name: Push the tested version bump and tag atomically
+        if: ${{ inputs.version != '' }}
+        env:
+          SDK_VERSION: ${{ needs.build.outputs.version }}
+          SDK_REVISION: ${{ needs.build.outputs.revision }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          test "$GITHUB_REPOSITORY" = 'atomicdotdev/nodeatomic'
+          test "$GITHUB_REF" = 'refs/heads/release'
+          git fetch --no-tags ./release-artifacts/sdk-version.bundle HEAD
+          test "$(git rev-parse FETCH_HEAD)" = "$SDK_REVISION"
+          test "$(git show -s --format=%P "$SDK_REVISION")" = "$GITHUB_SHA"
+          git diff --quiet "$GITHUB_SHA" "$SDK_REVISION" -- . ':!package.json' ':!package-lock.json'
+          gh auth setup-git --hostname github.com
+          TAG_REF="refs/tags/v$SDK_VERSION"
+          git push --atomic \
+            --force-with-lease="refs/heads/release:$GITHUB_SHA" --force-with-lease="$TAG_REF:" \
+            origin "$SDK_REVISION:refs/heads/release" "$SDK_REVISION:$TAG_REF"
       - name: Publish with provenance
         env:
           DIST_TAG: ${{ needs.build.outputs.dist_tag }}
