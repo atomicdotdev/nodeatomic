@@ -1,6 +1,6 @@
 {
   "name": "@atomicdotdev/nodeatomic",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "type": "module",
   "description": "In-process TypeScript bindings to Atomic's service layer",
   "license": "Apache-2.0",
