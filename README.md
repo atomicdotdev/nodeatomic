@@ -241,15 +241,26 @@ It needs neither generated codecs nor a native installation.
 4. Install that same tarball outside the checkout on macOS ARM64, Linux x64 glibc
    and Windows x64, each on Node 18/22. Validate public imports/declarations,
    missing-runtime errors, SCM, lifecycle provenance and native review approval/replay.
-5. Only if `publish=true`, a matching `v<package.version>` tag on reviewed `release`
-   history and the protected `npm` environment allow OIDC publication of those
-   exact tested bytes. The publishing job installs no project dependencies and
-   does not rebuild. Stable SDK versions use `latest`; prereleases use `next`.
+5. Only if `publish=true`, the protected `npm` environment allows OIDC publication
+   of those exact tested bytes. The publishing job installs no project dependencies
+   and does not rebuild. Stable SDK versions use `latest`; prereleases use `next`.
 
-Leave `publish=false` to retain the verified `nodeatomic-release` artifact without
-publishing. Prepare each SDK version in a PR updating both `package.json` and
-`package-lock.json`; merge it into `release` before creating the matching
-`v<package.version>` tag. SDK versions are independent of Atomic versions.
+To **bump and publish in one run**, dispatch **Publish SDK** from `release` with
+`publish=true` and set `version` to an exact, newer SDK version (for example,
+`0.2.0` or `0.2.0-rc.1`, without a `v` prefix). The workflow updates `package.json`
+and `package-lock.json` in a local commit and builds and tests the tarball from
+that commit. After the tests pass and the `npm` environment approves, it pushes
+the commit to `release` and creates `v<version>` in one Git operation, then publishes.
+If `release` has moved or the tag conflicts, it stops without publishing. The
+package's embedded SDK provenance names the bump commit; GitHub's OIDC provenance
+identifies the source revision that dispatched the workflow.
+
+If the Git update succeeds but npm publication fails, check whether npm already
+has the version. If it doesn't, dispatch from the new `v<version>` tag with
+`publish=true` and **leave `version` blank**. That path also supports an existing
+matching tag on `release` history and reruns all gates. For validation only, leave
+`version` blank and `publish=false` to retain the `nodeatomic-release` artifact.
+SDK versions are independent of Atomic versions.
 Discovered runtime pins are retained in `runtime-lock.json`, the artifact and
 `dist/release-provenance.json`.
 
@@ -264,14 +275,18 @@ Discovered runtime pins are retained in `runtime-lock.json`, the artifact and
   `npm publish ./nodeatomic.tgz --ignore-scripts --access public --tag latest`
   (use `next` for a prerelease). Never rebuild a downloaded release artifact.
 - Configure GitHub environment `npm` with required reviewers and deployment
-  restricted to `v*` tags. Merely naming an environment does not protect it.
+  restricted to the `release` branch and `v*` tags. Merely naming an environment
+  does not protect it. For a one-run bump, repository and ruleset settings must
+  allow the workflow's `GITHUB_TOKEN` to push its version commit to `release`
+  and create the version tag. GitHub rejects the atomic push if either update
+  is prohibited; use the reviewed, pre-tagged path if policy requires a PR.
 - Configure the package [npm trusted publisher](https://docs.npmjs.com/trusted-publishers/):
   owner `atomicdotdev`, repository `nodeatomic`, workflow `publish.yml`, environment
   `npm`, with direct `npm publish` allowed. No long-lived `NPM_TOKEN` is used.
   Configure it near the first OIDC run: an unused configuration expires in two days.
-- Then dispatch Publish SDK on the matching SDK tag with `publish=true`, optionally
-  selecting `runtime_tag`. All platform gates rerun before publication. The bootstrap version
-  cannot be published twice; bump the SDK version for its first subsequent OIDC release.
+- Then dispatch Publish SDK with `publish=true`, optionally selecting `runtime_tag`.
+  The bootstrap version cannot be published twice; bump the SDK version for its
+  first subsequent OIDC release.
 
 For runtime compatibility and historical local evidence, see
 [Runtime rollout](docs/runtime-rollout.md). SDK publication does not migrate Sherpa
