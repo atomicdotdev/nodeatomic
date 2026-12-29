@@ -3,7 +3,7 @@ import { AtomicRuntimeError, loadRuntime } from './loader.mjs';
 
 const reviewPrefix = '/atomic.ReviewService/';
 const reviewMethods = [
-  'GenerateReview', 'RenderReview', 'PrepareSourceReview', 'GetReview',
+  'GenerateReview', 'RenderReview', 'PrepareSourceReview', 'FindSourceReviews', 'GetReview',
   'InspectReviews', 'OpenReview', 'ApproveReview', 'CancelReviewJob',
 ].map((name) => `${reviewPrefix}${name}`);
 

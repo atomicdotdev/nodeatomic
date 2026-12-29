@@ -23,6 +23,9 @@ export type RenderReviewResponse = Contract.RenderReviewResponse;
 export type PrepareSourceReviewOptions = Omit<Contract.PrepareSourceReviewRequest.$Properties,
   'repository' | 'sourceIntent'>;
 export type PrepareSourceReviewResponse = Contract.PrepareSourceReviewResponse;
+export type FindSourceReviewsOptions = Omit<Contract.FindSourceReviewsRequest.$Properties,
+  'repository' | 'sourceIntent'>;
+export type FindSourceReviewsResponse = Contract.FindSourceReviewsResponse;
 /** Preserve these schema-tagged bytes unchanged; never round-trip the payload
  * through JSON.parse/stringify when forwarding an authority-bearing subject. */
 export type ReviewSubjectBytes = Contract.VersionedBytes.$Properties;
@@ -257,6 +260,19 @@ export class AtomicRepository {
     if (error) throw new TypeError(`invalid source review request: ${error}`);
     return proto.PrepareSourceReviewResponse.decode(await call('/atomic.ReviewService/PrepareSourceReview',
       proto.PrepareSourceReviewRequest.encode(request).finish()));
+  }
+
+  /** Shared read-only lookup for retained source reviews matching a source
+   * intent and optional governed change (including verified signed view-snapshot
+   * reviews whose retained membership includes that change). */
+  async findSourceReviews(sourceIntent: string, options: FindSourceReviewsOptions = {}): Promise<FindSourceReviewsResponse> {
+    requireId(sourceIntent);
+    reviewOptions(options, 'findSourceReviews');
+    const request = { ...options, sourceIntent, repository: this.reference };
+    const error = proto.FindSourceReviewsRequest.verify(request);
+    if (error) throw new TypeError(`invalid source review lookup request: ${error}`);
+    return proto.FindSourceReviewsResponse.decode(await call('/atomic.ReviewService/FindSourceReviews',
+      proto.FindSourceReviewsRequest.encode(request).finish()));
   }
 
   /** Store the exact prepared subject, forwarding its original opaque bytes.

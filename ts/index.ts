@@ -12,6 +12,7 @@ export type {
   DispatchTurnEventOptions, TurnEventBody, DispatchTurnEventResponse,
   GenerateReviewOptions, GenerateReviewResponse,
   RenderReviewOptions, RenderReviewResponse, PrepareSourceReviewOptions, PrepareSourceReviewResponse,
+  FindSourceReviewsOptions, FindSourceReviewsResponse,
   ReviewSubjectBytes, ReviewRequestMeta, OpenReviewOptions, OpenReviewResponse, GetReviewResponse,
   ApproveReviewOptions, ApproveReviewResponse, InspectReviewsResponse,
   CancelReviewJobOptions, CancelReviewJobResponse,

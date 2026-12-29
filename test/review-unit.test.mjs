@@ -158,9 +158,12 @@ test('complete review wrappers preserve canonical responses, exact bytes, metada
       selection: Object.freeze({ repository: other, view: 'candidate', findings: Buffer.alloc(0), riskProfile: new Uint8Array() }) }),
     invoke: (input) => repo.renderReview(input), response: { content: '<html>native bytes stay text</html>', mediaType: 'text/html' },
     check: (sent) => { assert.deepEqual(sent.selection.repository, reference); assert.equal(sent.selection.view, 'candidate'); assert.equal(sent.selection.findings.length, 0); } },
-    { name: 'PrepareSourceReview', input: Object.freeze({ repository: other, sourceIntent: 'injected', change: 'ABCDEF', findings: payload }),
-      invoke: (input) => repo.prepareSourceReview('SOURCE', input), response: { subject, markdown: 'native template', subjectRef: 'pinned-subject', reportHash: 'pinned-report' }, field: 'subject',
-      check: (sent) => { assert.equal(sent.sourceIntent, 'SOURCE'); assert.deepEqual(Buffer.from(sent.findings), payload); } },
+    { name: 'PrepareSourceReview', input: Object.freeze({ repository: other, sourceIntent: 'injected', change: 'ABCDEF', findings: payload, fresh: true }),
+      invoke: (input) => repo.prepareSourceReview('SOURCE', input), response: { subject, markdown: 'native template', subjectRef: 'pinned-subject', reportHash: 'pinned-report', existingReview: { schema: 'atomic.review.retained.v1', payload } }, field: 'subject',
+      check: (sent) => { assert.equal(sent.sourceIntent, 'SOURCE'); assert.equal(sent.fresh, true); assert.deepEqual(Buffer.from(sent.findings), payload); } },
+    { name: 'FindSourceReviews', input: Object.freeze({ repository: other, sourceIntent: 'injected', change: 'ABCDEF' }),
+      invoke: (input) => repo.findSourceReviews('SOURCE', input), response: { reviews: { schema: 'atomic.review.lookup.v1', payload } }, field: 'reviews',
+      check: (sent) => { assert.equal(sent.sourceIntent, 'SOURCE'); assert.equal(sent.change, 'ABCDEF'); } },
     { name: 'OpenReview', input: Object.freeze({ repository: other, subject: { schema: 'injected', payload: Buffer.from('wrong') }, meta }),
       invoke: (input) => repo.openReview(subject, input), response: { review: { schema: 'future-open', payload }, meta: { requestId: meta.requestId, replayed: true } }, field: 'review',
       check: (sent) => { assert.deepEqual(Buffer.from(sent.subject.payload), payload); assert.equal(sent.subject.schema, subject.schema); } },
@@ -230,6 +233,10 @@ test('review mutation requirements and malformed JS reject before native loading
     () => repo.prepareSourceReview(''), () => repo.prepareSourceReview(12),
     () => repo.prepareSourceReview('SOURCE', null), () => repo.prepareSourceReview('SOURCE', []),
     () => repo.prepareSourceReview('SOURCE', { change: 12 }), () => repo.prepareSourceReview('SOURCE', { findings: '{}' }),
+    () => repo.prepareSourceReview('SOURCE', { fresh: 'yes' }),
+    () => repo.findSourceReviews(''), () => repo.findSourceReviews(12),
+    () => repo.findSourceReviews('SOURCE', null), () => repo.findSourceReviews('SOURCE', []),
+    () => repo.findSourceReviews('SOURCE', { change: 12 }),
     () => repo.openReview(subject), () => repo.openReview(subject, {}),
     () => repo.openReview(subject, { meta: { requestId: 'not-a-uuid' } }),
     () => repo.openReview(subject, { meta: { requestId: 'ABCDEF12-3456-4789-8ABC-DEF123456789' } }),
@@ -277,6 +284,7 @@ test('public full-review types require explicit mutation metadata, consent and r
     import { AtomicRepository, proto,
       type RenderReviewOptions, type RenderReviewResponse,
       type PrepareSourceReviewOptions, type PrepareSourceReviewResponse,
+      type FindSourceReviewsOptions, type FindSourceReviewsResponse,
       type ReviewSubjectBytes, type ReviewRequestMeta, type OpenReviewOptions, type OpenReviewResponse,
       type GetReviewResponse, type ApproveReviewOptions, type ApproveReviewResponse,
       type InspectReviewsResponse, type CancelReviewJobOptions, type CancelReviewJobResponse }
@@ -288,8 +296,11 @@ test('public full-review types require explicit mutation metadata, consent and r
     const render: RenderReviewOptions = { format: proto.ReviewOutputFormat.REVIEW_OUTPUT_FORMAT_HTML,
       selection: { view: 'candidate', sessionId: 'explicit' } };
     const rendered: Promise<RenderReviewResponse> = repo.renderReview(render);
-    const preparation: PrepareSourceReviewOptions = { change: 'ABCDEF', findings: new Uint8Array() };
+    const preparation: PrepareSourceReviewOptions = { change: 'ABCDEF', findings: new Uint8Array(), fresh: true };
     const plan: Promise<PrepareSourceReviewResponse> = repo.prepareSourceReview('SOURCE', preparation);
+    const lookupOpts: FindSourceReviewsOptions = { change: 'ABCDEF' };
+    const lookedUp: Promise<FindSourceReviewsResponse> = repo.findSourceReviews('SOURCE', lookupOpts);
+    const existingRef = prepared.existingReview?.schema;
     const subject: ReviewSubjectBytes = prepared.subject!;
     const opening: OpenReviewOptions = { meta };
     const opened: Promise<OpenReviewResponse> = repo.openReview(subject, opening);
@@ -307,6 +318,8 @@ test('public full-review types require explicit mutation metadata, consent and r
     repo.renderReview({ format: 1, selection: { repository: {} } });
     // @ts-expect-error source identity is the method argument
     repo.prepareSourceReview('SOURCE', { sourceIntent: 'other' });
+    // @ts-expect-error source identity is the method argument
+    repo.findSourceReviews('SOURCE', { sourceIntent: 'other' });
     // @ts-expect-error mutation metadata is caller-owned, not generated
     repo.openReview(subject, {});
     // @ts-expect-error opaque subject bytes are not a JSON string

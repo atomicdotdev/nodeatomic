@@ -1,5 +1,5 @@
 export const requiredReviewMethods = Object.freeze([
-  'GenerateReview', 'RenderReview', 'PrepareSourceReview', 'OpenReview',
+  'GenerateReview', 'RenderReview', 'PrepareSourceReview', 'FindSourceReviews', 'OpenReview',
   'GetReview', 'ApproveReview', 'InspectReviews', 'CancelReviewJob',
 ]);
 

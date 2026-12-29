@@ -148,6 +148,23 @@ test('native pinned review open/get/approval preserves leases and durable replay
   assert.equal(implementation.signatureValid, true);
   assert.equal(implementation.sourceFresh, true);
   assert.equal((await f.repo.getReview(review.intent)).sourceHash.length > 0, true);
+  // FindSourceReviews returns the completed signed review and PrepareSourceReview
+  // reuses it via existingReview; after content drift, fresh: true prepares a new review.
+  const lookedUp = json((await f.repo.findSourceReviews(f.source)).reviews, 'atomic.review.lookup.v1');
+  assert.equal(lookedUp.length, 1);
+  assert.equal(lookedUp[0].intent, review.intent);
+  assert.equal(lookedUp[0].status, 'done');
+  assert.equal(lookedUp[0].signature_verified, true);
+  assert.equal(lookedUp[0].currently_applicable, true);
+  const reused = await f.repo.prepareSourceReview(f.source);
+  assert.equal(json(reused.existingReview, 'atomic.review.retained.v1').intent, review.intent);
+  await writeFile(join(f.root, 'lib.rs'), 'pub fn answer() -> u8 { 43 }\n');
+  await f.repo.record('recorded content drift after approval', { paths: ['lib.rs'] });
+  const driftedLookup = json((await f.repo.findSourceReviews(f.source)).reviews, 'atomic.review.lookup.v1');
+  assert.equal(driftedLookup[0].currently_applicable, false);
+  const freshPrepared = await f.repo.prepareSourceReview(f.source, { fresh: true });
+  assert.equal(freshPrepared.existingReview, null);
+  assert.notEqual(freshPrepared.subjectRef, prepared.subjectRef);
   await assert.rejects(f.repo.cancelReviewJob('not-a-UUID', { meta: { requestId: randomUUID() } }), /job_id must be a UUID/);
   assert.equal((await readdir(join(f.root, '.atomic'))).includes('sessions'), false);
 });

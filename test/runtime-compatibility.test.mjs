@@ -14,7 +14,7 @@ import { loadAddon, loadRuntime } from '../ts/runtime/loader.mjs';
 
 const status = '/atomic.RepositoryQueryService/Status';
 const record = '/atomic.RepositoryMutationService/Record';
-const reviews = ['GenerateReview', 'RenderReview', 'PrepareSourceReview', 'GetReview',
+const reviews = ['GenerateReview', 'RenderReview', 'PrepareSourceReview', 'FindSourceReviews', 'GetReview',
   'InspectReviews', 'OpenReview', 'ApproveReview', 'CancelReviewJob'];
 const reviewMethod = (name) => `/atomic.ReviewService/${name}`;
 const request = Buffer.from([8, 1]);
