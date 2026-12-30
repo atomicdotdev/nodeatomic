@@ -8,8 +8,8 @@ import descriptor from 'protobufjs/ext/descriptor/index.js';
 import protobuf from 'protobufjs/minimal.js';
 import { createRuntimeClient } from '../ts/runtime/compatibility.mjs';
 import { methodContracts, readContract } from '../ts/runtime/contract.mjs';
-import { baselineInsertionContract, generateContract } from '../scripts/compatibility-contract.mjs';
-import { publishedBaseline } from '../scripts/compatibility-baseline.mjs';
+import { baselineInsertionContract, generateContract, prepareSourceLegacyContract } from '../scripts/compatibility-contract.mjs';
+import { publishedBaseline, publishedPrepareReviewBaseline } from '../scripts/compatibility-baseline.mjs';
 import { loadAddon, loadRuntime } from '../ts/runtime/loader.mjs';
 
 const status = '/atomic.RepositoryQueryService/Status';
@@ -473,4 +473,77 @@ test('single-producer generation emits executable method tables and independent 
     }) });
   await client.call(insert, request);
   assert.equal(calls, 1);
+});
+
+const prepare = '/atomic.ReviewService/PrepareSourceReview';
+function prepareSchema(withAdditions) {
+  return { file: [{ name: 'prepare.proto', package: 'atomic', syntax: 'proto3',
+    messageType: [
+      { name: 'VersionedBytes', field: [field('schema', 1, 9), field('payload', 2, 12)] },
+      { name: 'PrepareSourceReviewRequest', field: [field('source_intent', 1, 9),
+        ...(withAdditions ? [field('fresh', 5, 8)] : [])] },
+      { name: 'PrepareSourceReviewResponse', field: [field('subject', 1, 11, { typeName: '.atomic.VersionedBytes' }),
+        ...(withAdditions ? [field('existing_review', 5, 11, { typeName: '.atomic.VersionedBytes', proto3Optional: true, oneofIndex: 0 })] : [])],
+        oneofDecl: withAdditions ? [{ name: '_existing_review' }] : [] },
+      { name: 'GenericReviewRequest', field: [field('pin', 1, 12)] },
+      { name: 'GenericReviewResponse', field: [field('out', 1, 12)] },
+    ],
+    service: [{ name: 'ReviewService', method: reviews.map((name) => name === 'PrepareSourceReview'
+      ? method('PrepareSourceReview', '.atomic.PrepareSourceReviewRequest', '.atomic.PrepareSourceReviewResponse')
+      : method(name, '.atomic.GenericReviewRequest', '.atomic.GenericReviewResponse')) }],
+  }] };
+}
+const prepareReference = () => ({ ...publishedPrepareReviewBaseline,
+  prepareSourceFingerprint: methodContracts(readContract(encode(prepareSchema(false))))[prepare].fingerprint });
+
+test('legacy source preparation emits exactly the pinned method and passes the complete review gate', async () => {
+  const current = readContract(encode(prepareSchema(true)));
+  const reference = prepareReference();
+  const alternatives = prepareSourceLegacyContract(current, reference);
+  assert.deepEqual(alternatives, { [prepare]: [reference.prepareSourceFingerprint] });
+  assert.deepEqual(prepareSourceLegacyContract(readContract(encode(prepareSchema(false))), reference), {});
+  let calls = 0;
+  const client = createRuntimeClient({ methods: methodContracts(current), alternatives, load: () => ({
+    descriptor: encode(prepareSchema(false)), manifest: { version: '0.24.0' },
+    addon: { call: async () => { calls++; return Buffer.alloc(0); } },
+  }) });
+  client.requireReviewSupport();
+  await client.call(prepare, request);
+  assert.equal(calls, 1);
+  assert.throws(() => prepareSourceLegacyContract(current, { ...reference, prepareSourceFingerprint: 'f'.repeat(64) }));
+  assert.throws(() => prepareSourceLegacyContract(current), 'fixture must not match the production 0.24.0 pin');
+});
+
+for (const [label, mutate] of [
+  ['fresh field type', (s) => { message(s, 'PrepareSourceReviewRequest').field[1].type = 9; }],
+  ['fresh field number', (s) => { message(s, 'PrepareSourceReviewRequest').field[1].number = 6; }],
+  ['fresh field optional presence', (s) => { Object.assign(message(s, 'PrepareSourceReviewRequest').field[1], { proto3Optional: true, oneofIndex: 0 }); message(s, 'PrepareSourceReviewRequest').oneofDecl = [{ name: '_fresh' }]; }],
+  ['additional request field', (s) => { message(s, 'PrepareSourceReviewRequest').field.push(field('extra', 6, 12)); }],
+  ['existing_review field type', (s) => { message(s, 'PrepareSourceReviewResponse').field[1].type = 12; }],
+  ['existing_review message type', (s) => { message(s, 'PrepareSourceReviewResponse').field[1].typeName = '.atomic.GenericReviewResponse'; }],
+  ['existing_review optional presence', (s) => { delete message(s, 'PrepareSourceReviewResponse').field[1].proto3Optional; }],
+  ['non-trailing synthetic oneof', (s) => { message(s, 'PrepareSourceReviewResponse').oneofDecl.push({ name: '_later' }); }],
+  ['retained subject field type', (s) => { message(s, 'PrepareSourceReviewResponse').field[0].type = 9; }],
+  ['retained source_intent field type', (s) => { message(s, 'PrepareSourceReviewRequest').field[0].type = 12; }],
+]) {
+  test(`legacy source preparation projection rejects changed ${label}`, () => {
+    const producer = prepareSchema(true);
+    mutate(producer);
+    assert.throws(() => prepareSourceLegacyContract(readContract(encode(producer)), prepareReference()));
+  });
+}
+
+test('a pinned source preparation alternate cannot authorize another review contract mismatch', async () => {
+  const current = readContract(encode(prepareSchema(true)));
+  const producer = prepareSchema(false);
+  message(producer, 'PrepareSourceReviewResponse').field[0].number = 99; // Renumber retained subject
+  let calls = 0;
+  const client = createRuntimeClient({ methods: methodContracts(current),
+    alternatives: prepareSourceLegacyContract(current, prepareReference()), load: () => ({
+      descriptor: encode(producer), manifest: { version: '0.24.0' },
+      addon: { call: async () => { calls++; return Buffer.alloc(0); } },
+    }) });
+  assert.throws(() => client.requireReviewSupport(), (error) => error.code === 'ATOMIC_FEATURE_UNSUPPORTED');
+  await assert.rejects(client.call(prepare, request), (error) => error.code === 'ATOMIC_FEATURE_UNSUPPORTED');
+  assert.equal(calls, 0);
 });

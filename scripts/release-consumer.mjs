@@ -42,6 +42,7 @@ import { openRepository, AtomicRepository, proto, status, validateTurnEvent,
   type PrepareSourceReviewOptions, type PrepareSourceReviewResponse,
   type OpenReviewOptions, type GetReviewResponse, type ApproveReviewOptions,
   type ApproveReviewResponse, type InspectReviewsResponse, type CancelReviewJobResponse,
+  type FindSourceReviewsOptions, type FindSourceReviewsResponse,
   type ChangeMetadata, type ChangeGraphSummary } from '@atomicdotdev/nodeatomic';
 declare const repo: AtomicRepository;
 declare const turn: TurnEventBody;
@@ -49,18 +50,21 @@ declare const dispatch: DispatchTurnEventOptions;
 declare const generate: GenerateReviewOptions;
 declare const render: RenderReviewOptions;
 declare const prepare: PrepareSourceReviewOptions;
+declare const findReviews: FindSourceReviewsOptions;
 declare const open: OpenReviewOptions;
 declare const approve: ApproveReviewOptions;
 validateTurnEvent(turn);
+const freshPrepare: PrepareSourceReviewOptions = { fresh: true };
 const lifecycle: Promise<DispatchTurnEventResponse> = repo.dispatchTurnEvent(turn, dispatch);
 const generated: Promise<GenerateReviewResponse> = repo.generateReview(generate);
 const prepared: Promise<PrepareSourceReviewResponse> = repo.prepareSourceReview('disposable-fixture', prepare);
+const foundReviews: Promise<FindSourceReviewsResponse> = repo.findSourceReviews('disposable-fixture', findReviews);
 const inspection: Promise<InspectReviewsResponse> = repo.inspectReviews();
 const approval: Promise<ApproveReviewResponse> = repo.approveReview('disposable-fixture', approve);
 const cancellation: Promise<CancelReviewJobResponse> = repo.cancelReviewJob('disposable-fixture', { meta: { requestId: 'disposable-fixture' } });
 const detail: Promise<GetReviewResponse> = repo.getReview('disposable-fixture');
 void [openRepository('.'), status('.'), proto.StatusRequest.encode({}).finish(), lifecycle,
-  generated, prepared, inspection, approval, cancellation, detail, render, open];
+  generated, prepared, foundReviews, freshPrepare, inspection, approval, cancellation, detail, render, open];
 `);
 run([join(root, 'node_modules/typescript/bin/tsc'), '--strict', '--module', 'NodeNext',
   '--moduleResolution', 'NodeNext', '--target', 'ES2022', '--noEmit', '--types', 'node', join(root, 'consumer.mts')], withoutRuntime);

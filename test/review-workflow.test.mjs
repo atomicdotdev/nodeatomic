@@ -83,6 +83,11 @@ test('native source preparation, rendering and inspection are read-only and clie
     } else assert.match(rendered.mediaType, /^text\/plain/);
   }
   assert.deepEqual(json((await f.repo.inspectReviews()).inventory, 'atomic.review.inventory.v1'), []);
+  const lookup = await f.repo.findSourceReviews(f.source);
+  assert.equal(lookup.reviews?.schema, 'atomic.review.lookup.v1');
+  assert.ok(lookup.reviews.payload instanceof Uint8Array);
+  const forced = await f.repo.prepareSourceReview(f.source, { fresh: true });
+  assert.equal(forced.subject?.schema, 'atomic.review.subject.v1');
   assert.equal(await digest(f.root), before);
   assert.equal(await digest(other.root), otherBefore);
   assert.match(await readFile(join(f.root, 'lib.rs'), 'utf8'), /unrecorded-working-copy-marker/);

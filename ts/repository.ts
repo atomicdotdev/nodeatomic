@@ -42,6 +42,9 @@ export type ApproveReviewOptions = Omit<Contract.ApproveReviewRequest.$Propertie
   };
 export type ApproveReviewResponse = Contract.ApproveReviewResponse;
 export type InspectReviewsResponse = Contract.InspectReviewsResponse;
+export type FindSourceReviewsOptions = Omit<Contract.FindSourceReviewsRequest.$Properties,
+  'repository' | 'sourceIntent'>;
+export type FindSourceReviewsResponse = Contract.FindSourceReviewsResponse;
 export type CancelReviewJobOptions = Omit<Contract.CancelReviewJobRequest.$Properties,
   'repository' | 'jobId' | 'meta'> & { meta: ReviewRequestMeta };
 export type CancelReviewJobResponse = Contract.CancelReviewJobResponse;
@@ -302,6 +305,18 @@ export class AtomicRepository {
   async inspectReviews(): Promise<InspectReviewsResponse> {
     return proto.InspectReviewsResponse.decode(await call('/atomic.ReviewService/InspectReviews',
       proto.InspectReviewsRequest.encode({ repository: this.reference }).finish()));
+  }
+
+  /** Native lookup of retained source reviews for one source intent and optional change.
+   * Requires a producer exposing ReviewService/FindSourceReviews (Atomic 0.25.0+). */
+  async findSourceReviews(sourceIntent: string, options: FindSourceReviewsOptions = {}): Promise<FindSourceReviewsResponse> {
+    requireId(sourceIntent);
+    reviewOptions(options, 'findSourceReviews');
+    const request = { ...options, sourceIntent, repository: this.reference };
+    const error = proto.FindSourceReviewsRequest.verify(request);
+    if (error) throw new TypeError(`invalid find source reviews request: ${error}`);
+    return proto.FindSourceReviewsResponse.decode(await call('/atomic.ReviewService/FindSourceReviews',
+      proto.FindSourceReviewsRequest.encode(request).finish()));
   }
 
   /** Cleanup of an existing signed-owned legacy job, never an agent resume. */

@@ -14,6 +14,7 @@ export type {
   RenderReviewOptions, RenderReviewResponse, PrepareSourceReviewOptions, PrepareSourceReviewResponse,
   ReviewSubjectBytes, ReviewRequestMeta, OpenReviewOptions, OpenReviewResponse, GetReviewResponse,
   ApproveReviewOptions, ApproveReviewResponse, InspectReviewsResponse,
+  FindSourceReviewsOptions, FindSourceReviewsResponse,
   CancelReviewJobOptions, CancelReviewJobResponse,
   ListViewsOptions, CreateViewOptions, SwitchViewOptions, DeleteViewOptions,
   PushOptions, PullOptions, AddRemoteOptions, InsertViewOptions,
