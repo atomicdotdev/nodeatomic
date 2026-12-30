@@ -12,7 +12,10 @@ review minimum is **0.23.0**. Reviews require all eight compatible unary native
 methods: `GenerateReview`, `RenderReview`, `PrepareSourceReview`, `GetReview`,
 `InspectReviews`, `OpenReview`, `ApproveReview`, and `CancelReviewJob`. A compatible
 development **0.22.1** producer can satisfy that capability. Neither a higher
-version label nor a generation-only review descriptor is sufficient.
+version label nor a generation-only review descriptor is sufficient. Builds generated
+from Atomic 0.25.0 also carry one narrow, hash-pinned alternate for published Atomic
+0.24.0's `PrepareSourceReview` (only `fresh` and `existing_review` absent); the new
+`FindSourceReviews` RPC and `fresh` semantics require native Atomic 0.25.0.
 
 Runtime manifest, OS/CPU/Node-API, library integrity, native exports and loaded
 descriptor-versus-manifest checks remain enforced. Consumer compatibility uses

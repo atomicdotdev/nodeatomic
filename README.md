@@ -149,10 +149,11 @@ ATOMIC_RUNTIME_DIR=/absolute/path/to/current-atomic-runtime \
 ```
 
 Every normal build needs only that selected current producer, not a second
-baseline native installation. The independently audited 0.22.0 reference is
-committed as hashes. The generator reads the selected library's embedded
-descriptor and regenerates codecs/types, per-method contracts and the guarded
-insertion alternate together. Never change a hash alone to bypass a mismatch.
+baseline native installation. The independently audited 0.22.0 insertion and 0.24.0
+source-preparation references are committed as hashes. The generator reads the
+selected library's embedded descriptor and regenerates codecs/types, per-method
+contracts and the two guarded legacy alternates together. Never change a hash
+alone to bypass a mismatch.
 
 Review message generation validates all eight supported ReviewService methods,
 then imports their complete message/enum dependency closure from that descriptor.
@@ -539,12 +540,20 @@ including nested render selections; even untyped options cannot redirect it.
 | --- | --- | --- |
 | `generateReview(options?)` | Recorded change/turn/intent/view/pair AST | `report`, `atomic.review.report.v1` |
 | `renderReview({ format, selection?, details? })` | Fresh native text or offline HTML | `content`, `mediaType` |
-| `prepareSourceReview(sourceIntent, options?)` | Read-only original-AC preview; optional `change`/findings bytes | `subject`, `markdown`, `subjectRef`, `reportHash` |
+| `prepareSourceReview(sourceIntent, options?)` | Read-only original-AC preview; optional `change`/findings bytes and `fresh` (native 0.25.0+) to bypass retained-review reuse | `subject`, `markdown`, `subjectRef`, `reportHash`; `existingReview` (`atomic.review.retained.v1`) when a retained review was returned on native 0.25.0+ |
+| `findSourceReviews(sourceIntent, { change? })` | Native lookup of retained source reviews for one intent (native Atomic 0.25.0+ RPC, gated per method) | `reviews`, `atomic.review.lookup.v1` |
 | `openReview(subject, { meta })` | Store the exact prepared subject as review work | `review`, `atomic.review.open.v1` |
 | `getReview(reviewIntent)` | Stored Markdown/node/evidence and exact approval pins | `detail`, `atomic.review.detail.v1`; `sourceHash`, `subjectRef` |
 | `approveReview(reviewIntent, options)` | Explicit human approval through Rust | `approval`, `atomic.review.approval-result.v1` |
 | `inspectReviews()` | Current/historical signatures and applicability | `inventory`, `atomic.review.inventory.v1` |
 | `cancelReviewJob(jobId, { meta })` | Signed-owned **legacy publisher job** cleanup only | `job`, `atomic.review.legacy-job.v1` |
+
+Audited legacy compatibility: a build generated from Atomic 0.25.0 also accepts the
+published **0.24.0** `PrepareSourceReview` closure (only `fresh` and `existing_review`
+absent) so core eight-method reviews continue on 0.24.0 runtimes. On a 0.24.0 runtime,
+`findSourceReviews` is rejected before dispatch by its per-method gate, while `fresh`
+travels inside the permitted protobuf envelope and is ignored by 0.24.0's protobuf
+decoder — do not rely on `fresh` forcing a fresh review on Atomic 0.24.0.
 
 The corresponding `*Options`/`*Response` types, `ReviewRequestMeta` and
 `ReviewSubjectBytes` are exported from `@atomicdotdev/nodeatomic`. Read operations do not create
